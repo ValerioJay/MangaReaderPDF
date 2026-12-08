@@ -25,21 +25,11 @@ Senso di lettura, copertina singola e libreria valgono per tutti i dispositivi.
 **Tasti** (computer): ← → sfoglia · spazio / PgGiù avanti · Home / Fine · F schermo intero · H barre ·
 D senso di lettura · P pagine singole/doppie · C copertina · S impostazioni · L libreria · O apri · Ctrl+rotellina zoom.
 
-## Pubblicarla (gratis, con il repository privato)
+## Pubblicarla
 
-È un sito statico, senza build. Si pubblica su **Cloudflare Pages** (piano gratuito), che funziona con repository privati
-e si aggiorna da solo a ogni modifica su `main`:
-
-1. Crea un account gratuito su [dash.cloudflare.com](https://dash.cloudflare.com/sign-up).
-2. **Workers & Pages → Crea → Pages → Importa un repository Git** e collega GitHub,
-   dando accesso solo a `MangaReaderPDF`.
-3. Impostazioni: ramo di produzione `main`, preset framework **Nessuno**, comando di build vuoto,
-   cartella di output `/`. Poi **Salva e distribuisci**.
-
-L'app sarà su `https://<nome-progetto>.pages.dev` e da lì si installa («Aggiungi a schermata Home» su
+È un sito statico, senza build. Per GitHub Pages: *Settings → Pages → Deploy from a branch → `main` / root*.
+L'app sarà su `https://<utente>.github.io/MangaReaderPDF/` e da lì si installa («Aggiungi a schermata Home» su
 telefono/tablet, icona di installazione nella barra degli indirizzi su Chrome/Edge).
-Il codice resta privato; il sito è raggiungibile da chi ha il link. I PDF non vengono mai caricati online:
-restano nel browser di chi legge. Il file `_headers` dice a Cloudflare di non tenere in cache il service worker.
 
 Per provarla in locale: `python3 -m http.server` nella cartella e apri `http://localhost:8000`
 (il service worker non funziona aprendo `index.html` come file).
