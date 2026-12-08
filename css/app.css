@@ -197,3 +197,4 @@ body.home #btnMark, body.home #btnFilter { display: none; }
 .th.bm::after { content: "🔖"; position: absolute; top: 0; right: 2px; font-size: 14px; }
 .th { position: relative; }
 @media (max-width: 420px) { body.ui-large #bar { gap: 5px; } body.ui-large #bar button { padding: 0 9px; } }
+#homeVer { margin-top: 40px; opacity: .7; }
