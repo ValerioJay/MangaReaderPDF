@@ -1,25 +1,99 @@
 {
   "name": "Lettore Manga",
   "short_name": "Manga",
-  "description": "Leggi i manga in PDF da destra a sinistra, con l'effetto sfoglia. Funziona offline.",
+  "description": "Leggi i manga in PDF, CBZ e CBR da destra a sinistra, con l'effetto sfoglia. Funziona offline.",
   "lang": "it",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "background_color": "#131316",
   "theme_color": "#1d1d22",
   "orientation": "any",
-  "categories": ["books", "entertainment"],
+  "categories": [
+    "books",
+    "entertainment"
+  ],
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
   ],
   "file_handlers": [
-    { "action": "./", "accept": { "application/pdf": [".pdf"] } }
+    {
+      "action": "./",
+      "accept": {
+        "application/pdf": [
+          ".pdf"
+        ],
+        "application/vnd.comicbook+zip": [
+          ".cbz"
+        ],
+        "application/vnd.comicbook-rar": [
+          ".cbr"
+        ],
+        "application/x-cb7": [
+          ".cb7"
+        ]
+      }
+    }
   ],
-  "launch_handler": { "client_mode": "focus-existing" }
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
+  "share_target": {
+    "action": "./share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "file",
+          "accept": [
+            "application/pdf",
+            ".pdf",
+            "application/zip",
+            "application/x-zip-compressed",
+            "application/x-cbz",
+            "application/vnd.comicbook+zip",
+            ".cbz",
+            ".zip",
+            "application/x-rar-compressed",
+            "application/vnd.rar",
+            "application/x-rar",
+            "application/x-cbr",
+            "application/vnd.comicbook-rar",
+            ".cbr",
+            ".rar",
+            "application/x-7z-compressed",
+            "application/x-cb7",
+            ".cb7",
+            "application/octet-stream"
+          ]
+        }
+      ]
+    }
+  }
 }

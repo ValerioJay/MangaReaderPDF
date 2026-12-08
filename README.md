@@ -1,11 +1,12 @@
 # MangaReaderPDF
 
-Lettore di manga da PDF, installabile come app (PWA): pagine da destra a sinistra, effetto sfoglia, funziona offline.
+Lettore di manga da PDF, CBZ, CBR e CB7, installabile come app (PWA): pagine da destra a sinistra, effetto sfoglia, funziona offline.
 
 ## Come si usa
 
 1. Apri l'app e scegli **da dove stai leggendo** (telefono, tablet, computer, e-reader): l'app applica le impostazioni adatte.
-2. Premi **Apri PDF** (o trascina un PDF sulla finestra, sul computer).
+2. Premi **Apri un manga** (o trascina il file sulla finestra, sul computer). Si possono scegliere più volumi insieme.
+   Su Android, con l'app installata: da Telegram (o da un'altra app) **Condividi → Manga** apre il file direttamente.
 3. Sfoglia toccando i lati della pagina, con lo swipe, con le frecce ← → o la rotellina.
 
 Le impostazioni (⚙) si possono ritoccare a mano: le modifiche rispetto al dispositivo scelto sono segnate con •
@@ -22,8 +23,19 @@ Senso di lettura, copertina singola e libreria valgono per tutti i dispositivi.
 
 **Libreria**: i PDF aperti restano salvati nel browser (IndexedDB) con copertina e punto di lettura, per riaprirli al volo anche offline.
 
+**Vignette**: doppio tocco (o doppio clic) su una vignetta la ingrandisce; poi lati, swipe o frecce passano alla
+vignetta successiva, anche nella pagina dopo. Doppio tocco di nuovo per uscire. Si disattiva nelle impostazioni.
+
+**Margini bianchi**: «Ritaglia i margini bianchi» (attivo su telefono ed e-reader) toglie i bordi vuoti di ogni pagina.
+
+**Miniature**: il pulsante ▦ in basso (o T) mostra la striscia delle pagine per saltare dove vuoi.
+
+**Serie**: i volumi con lo stesso nome e un numero («Naruto Vol. 1», «Naruto v02», «Naruto 3») si raggruppano nella
+libreria; a fine volume compare il successivo, se è nella libreria.
+
 **Tasti** (computer): ← → sfoglia · spazio / PgGiù avanti · Home / Fine · F schermo intero · H barre ·
-D senso di lettura · P pagine singole/doppie · C copertina · S impostazioni · L libreria · O apri · Ctrl+rotellina zoom.
+D senso di lettura · P pagine singole/doppie · C copertina · S impostazioni · L libreria · O apri · Ctrl+rotellina zoom ·
+V vignette · T miniature.
 
 ## Pubblicarla
 
@@ -41,6 +53,7 @@ Dopo ogni modifica ai file, cambia `VERSION` in `sw.js` così le app installate 
 - `index.html`, `css/app.css` – interfaccia
 - `js/presets.js` – impostazioni per dispositivo e riconoscimento automatico
 - `js/app.js` – lettore (render PDF, abbinamento pagine, effetti, gesti, impostazioni)
-- `js/library.js` – libreria in IndexedDB
+- `js/sources.js` – apertura di PDF e archivi (CBZ letto a pezzi, CBR/CB7 con libarchive.js), ritaglio margini, ricerca vignette
+- `js/library.js` – libreria in IndexedDB e riconoscimento serie/volumi
 - `sw.js`, `manifest.webmanifest`, `icons/` – PWA
-- `vendor/` – pdf.js 3.11.174 (Mozilla, Apache-2.0)
+- `vendor/` – pdf.js 3.11.174 (Mozilla, Apache-2.0), libarchive.js 2.0.2 (MIT, per CBR e CB7)
