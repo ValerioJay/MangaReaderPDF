@@ -221,7 +221,25 @@ const Sources = (() => {
     throw new Error('formato non supportato (uso PDF, CBZ, CBR o CB7)');
   }
 
-  return { open, kindOf, isBookName, imageSize };
+  // più capitoli uniti in un solo manga: le pagine di tutti, una dopo l'altra
+  async function openMerged(files) {
+    const parts = [];
+    try {
+      for (const f of files) parts.push({ name: f.name, src: await open(f) });
+    } catch (e) { parts.forEach(p => p.src.destroy()); throw e; }
+    let start = 0;
+    parts.forEach(p => { p.start = start; p.n = p.src.n; start += p.n; });
+    const at = p => { let k = parts.length - 1; while (k > 0 && parts[k].start > p) k--; return parts[k]; };
+    return {
+      kind: 'merge', n: start, sizes: parts.flatMap(p => p.src.sizes), images: parts.every(p => p.src.images),
+      parts: parts.map(({ name, start, n }) => ({ name, start, n })),
+      blob(p) { const q = at(p); return q.src.blob(p - q.start); },
+      canvas(p, h) { const q = at(p); return q.src.canvas(p - q.start, h); },
+      destroy() { parts.forEach(p => p.src.destroy()); },
+    };
+  }
+
+  return { open, openMerged, kindOf, isBookName, imageSize };
 })();
 
 // ---------- analisi dell'immagine: margini bianchi e vignette ----------

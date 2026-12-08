@@ -34,6 +34,13 @@ vignetta successiva, anche nella pagina dopo. Doppio tocco di nuovo per uscire. 
 
 **Miniature**: il pulsante ▦ in basso (o T) mostra la striscia delle pagine per saltare dove vuoi.
 
+**Cartelle**: tieni premuto un manga (o trascinalo col mouse) e lascialo su un altro per creare una cartella, o su una
+cartella per spostarlo dentro. Dentro la cartella si riordina allo stesso modo e si toglie trascinandolo sulla zona in alto.
+«Leggi tutto di fila» apre tutti i capitoli della cartella come un manga solo, con il suo punto di lettura.
+
+**Dove sei arrivato**: in cima alla libreria «Continua a leggere» riapre l'ultimo manga dalla pagina giusta (o propone il
+successivo se l'hai finito); ogni copertina mostra pagina e percentuale, «Nuovo» o «✓ Letto».
+
 **Serie**: i volumi con lo stesso nome e un numero («Naruto Vol. 1», «Naruto v02», «Naruto 3») si raggruppano nella
 libreria; a fine volume compare il successivo, se è nella libreria.
 
