@@ -26,6 +26,10 @@ Senso di lettura, copertina singola e libreria valgono per tutti i dispositivi.
 **Vignette**: doppio tocco (o doppio clic) su una vignetta la ingrandisce; poi lati, swipe o frecce passano alla
 vignetta successiva, anche nella pagina dopo. Doppio tocco di nuovo per uscire. Si disattiva nelle impostazioni.
 
+**Segnalibri e note** (🔖 o B): salva la pagina, o la vignetta ingrandita, con una nota; l'elenco porta lì con un tocco.
+
+**Filtri** (☀ o N): luminosità, luce calda per la sera e colori invertiti. Restano attivi finché non li ripristini.
+
 **Margini bianchi**: «Ritaglia i margini bianchi» (attivo su telefono ed e-reader) toglie i bordi vuoti di ogni pagina.
 
 **Miniature**: il pulsante ▦ in basso (o T) mostra la striscia delle pagine per saltare dove vuoi.
@@ -35,7 +39,7 @@ libreria; a fine volume compare il successivo, se è nella libreria.
 
 **Tasti** (computer): ← → sfoglia · spazio / PgGiù avanti · Home / Fine · F schermo intero · H barre ·
 D senso di lettura · P pagine singole/doppie · C copertina · S impostazioni · L libreria · O apri · Ctrl+rotellina zoom ·
-V vignette · T miniature.
+V vignette · T miniature · B segnalibri · N filtri.
 
 ## Pubblicarla
 

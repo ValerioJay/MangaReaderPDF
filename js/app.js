@@ -252,6 +252,7 @@ function show() {
   updateUI();
   ensureAround();
   markThumbs();
+  markBm();
   localStorage.setItem('mr.pos.' + S.id, S.spreads[S.cur][0]);
 }
 
@@ -326,7 +327,7 @@ async function goTo(t) {
 }
 // avanti/indietro: con le vignette attive scorre le vignette; alla fine del volume propone il successivo
 function go(d) {
-  if (!S.src || S.anim) return;
+  if (!S.src || S.anim || PM.busy) return;
   if (endShown()) { if (d > 0) openNext(); else hideEnd(); return; }
   if (PM.on) return stepPanel(d);
   if (d > 0 && S.cur >= S.spreads.length - 1) return showEnd();
@@ -337,7 +338,6 @@ const goSide = side => go((side === 'left') === S.opt.rtl ? 1 : -1); // lato toc
 // ---------- zoom ----------
 const Z = { s: 1, x: 0, y: 0 };
 function applyZoom() {
-  if (Z.s === 1) PM.on = false;
   book.style.transform = Z.s === 1 ? '' : `translate(${Z.x}px,${Z.y}px) scale(${Z.s})`;
   $('btnZoom').style.display = Z.s > 1 ? 'inline-flex' : 'none';
 }
@@ -360,7 +360,7 @@ function zoomAt(s, cx, cy) {
 }
 
 // ---------- vignette: doppio tocco per ingrandire una vignetta, poi si scorre fra le altre ----------
-const PM = { on: false, list: [], i: 0 };   // list: [{p, r}] con r in frazioni dell'immagine della pagina
+const PM = { on: false, list: [], i: 0, busy: false };   // list: [{p, r}] con r in frazioni dell'immagine della pagina
 
 async function panelsOf(p) {
   if (S.panels.has(p)) return S.panels.get(p);
@@ -397,9 +397,15 @@ function panelZoom(anim) {
   book.style.transform = `translate(${Z.x}px,${Z.y}px) scale(${Z.s})`;
   $('btnZoom').style.display = 'inline-flex';
 }
+// vignette di tutta la doppia pagina, nell'ordine di lettura; una pagina senza vignette riconosciute
+// conta come una vignetta sola grande quanto la pagina, così non viene saltata
 async function spreadPanels(si) {
   const out = [];
-  for (const p of S.spreads[si] || []) (await panelsOf(p)).forEach(r => out.push({ p, r }));
+  for (const p of S.spreads[si] || []) {
+    const list = await panelsOf(p);
+    if (list.length) list.forEach(r => out.push({ p, r }));
+    else out.push({ p, r: { x: 0, y: 0, w: 1, h: 1 }, whole: true });
+  }
   return out;
 }
 // entra nella modalità vignette: at = 'first' | 'last' | {x,y} punto toccato
@@ -408,8 +414,13 @@ async function enterPanels(at) {
   const list = await spreadPanels(si);
   if (gen !== S.gen || si !== S.cur || S.anim) return false;
   if (!list.length) return false;
+  // doppio tocco su pagine senza vignette: meglio lo zoom normale
+  if (at && at.x !== undefined && list.every(it => it.whole)) return false;
   let i = at === 'last' ? list.length - 1 : 0;
-  if (at && typeof at === 'object') {
+  if (at && at.r) {           // una vignetta precisa (da un segnalibro)
+    const k = list.findIndex(it => it.p === at.p && Math.abs(it.r.x - at.r.x) < 0.02 && Math.abs(it.r.y - at.r.y) < 0.02);
+    if (k >= 0) i = k;
+  } else if (at && at.x !== undefined) {
     const o = bookOrigin(), bx = (at.x - o.x - Z.x) / Z.s, by = (at.y - o.y - Z.y) / Z.s;
     let best = Infinity;
     list.forEach((it, k) => {
@@ -427,13 +438,20 @@ async function enterPanels(at) {
 }
 async function stepPanel(d) {
   const i = PM.i + d;
-  if (i >= 0 && i < PM.list.length) { PM.i = i; panelZoom(true); return; }
+  if (i >= 0 && i < PM.list.length) {
+    PM.i = i; panelZoom(true);
+    // vicino alla fine: preparo già le vignette della pagina dopo
+    if (d > 0 && i >= PM.list.length - 2 && S.spreads[S.cur + 1]) spreadPanels(S.cur + 1).catch(() => {});
+    return;
+  }
   // finite le vignette della pagina: si passa alla pagina dopo e si continua dalle sue
   if (d > 0 && S.cur >= S.spreads.length - 1) { resetZoom(); return showEnd(); }
+  if (d < 0 && S.cur === 0) return;
   resetZoom();
-  if (await goTo(S.cur + d)) {
-    if (!(await enterPanels(d > 0 ? 'first' : 'last'))) toast('In questa pagina non trovo vignette');
-  }
+  PM.busy = true;              // finché non sono pronte le vignette nuove, i tocchi non sfogliano
+  try {
+    if (await goTo(S.cur + d)) await enterPanels(d > 0 ? 'first' : 'last');
+  } finally { PM.busy = false; }
 }
 async function doubleTap(x, y) {
   if (PM.on || Z.s > 1) { smoothZoom(); resetZoom(); return; }
@@ -449,7 +467,8 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
 stage.addEventListener('pointerdown', e => {
-  if (!S.src || e.target.closest('button, #home, #endCard')) return;
+  if (!S.src || e.target.closest('button, #home, #endCard, #filterPop')) return;
+  if (!$('filterPop').hidden) { closeFilter(); return; }   // un tocco fuori chiude i filtri
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   try { stage.setPointerCapture(e.pointerId); } catch {}
   book.classList.remove('pz');
@@ -523,7 +542,7 @@ function pointerEnd(e) {
 stage.addEventListener('pointerup', pointerEnd);
 stage.addEventListener('pointercancel', pointerEnd);
 stage.addEventListener('wheel', e => {
-  if (!S.src || e.target.closest('#home, #endCard')) return;
+  if (!S.src || e.target.closest('#home, #endCard, #filterPop')) return;
   e.preventDefault();
   if (e.ctrlKey) { PM.on = false; zoomAt(Z.s * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY); return; }
   if (PM.on) { if (Math.abs(e.deltaY) > 20) go(e.deltaY > 0 ? 1 : -1); return; }
@@ -538,7 +557,8 @@ new ResizeObserver(() => {
 }).observe(stage);
 
 document.addEventListener('keydown', e => {
-  if (e.ctrlKey || e.metaKey || e.altKey || $('dlg').open) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || $('dlg').open || $('bmDlg').open) return;
+  if (e.target.matches && e.target.matches('textarea, input[type=text]')) return;
   if (e.target.matches && e.target.matches('input[type=range]') && /^Arrow/.test(e.key)) e.target.blur();
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (k === 'o') $('file').click();
@@ -554,6 +574,8 @@ document.addEventListener('keydown', e => {
   else if (k === 'Escape') { if (endShown()) hideEnd(); else if ($('thumbs').hidden) resetZoom(); else closeThumbs(); }
   else if (k === 'v') { if (PM.on) resetZoom(); else enterPanels('first').then(ok => ok || toast('In questa pagina non trovo vignette')); }
   else if (k === 't') toggleThumbs();
+  else if (k === 'b') openBookmarks();
+  else if (k === 'n') toggleFilter();
   else if (k === 'Enter' && endShown()) openNext();
   else if (k === 'h') toggleBars();
   else if (k === 'l') closeBook();
@@ -591,6 +613,7 @@ function toast(msg) {
 
 // ---------- home e libreria ----------
 async function closeBook() {
+  closeFilter();
   if (S.src) S.src.destroy();
   S.src = null; S.gen++; clearCache(); hideEnd(); closeThumbs(); clearThumbs();
   base.replaceChildren(); fx.replaceChildren(); resetZoom();
@@ -621,7 +644,7 @@ function bookCard(it, label) {
   del.onclick = async ev => {
     ev.stopPropagation();
     if (!confirm(`Togliere «${stripExt(it.name)}» dalla libreria?`)) return;
-    await Library.remove(it.id); localStorage.removeItem('mr.pos.' + it.id); renderLibrary();
+    await Library.remove(it.id); localStorage.removeItem('mr.pos.' + it.id); localStorage.removeItem('mr.bm.' + it.id); renderLibrary();
   };
   c.onclick = () => openFromLibrary(it.id);
   c.append(cov, nm, pr, del);
@@ -723,6 +746,7 @@ function buildThumbs() {
     });
   }), { root: $('thumbs'), rootMargin: '0px 400px' });
   box.dir = S.opt.rtl ? 'rtl' : 'ltr';
+  setTimeout(markBm);
   box.replaceChildren(...S.sizes.map((sz, p) => {
     const b = el('button', 'th'); b.dataset.p = p; b.type = 'button';
     const im = el('img'); im.alt = ''; im.draggable = false;
@@ -896,4 +920,105 @@ applyOpts();
 renderLibrary();
 if (!cfg.device) openSettings(true);
 takeShared();
+// ---------- segnalibri e note (per volume, in localStorage mr.bm.<id>) ----------
+const bmKey = () => 'mr.bm.' + S.id;
+function bmGet() { try { return JSON.parse(localStorage.getItem(bmKey())) || []; } catch { return []; } }
+function bmSet(list) {
+  if (list.length) localStorage.setItem(bmKey(), JSON.stringify(list)); else localStorage.removeItem(bmKey());
+  markBm();
+}
+// il punto in cui sei: la vignetta ingrandita, altrimenti la pagina
+function bmHere() {
+  const it = PM.on && PM.list[PM.i];
+  if (it && !it.whole) return { p: it.p, r: it.r, n: PM.list.filter((x, k) => k <= PM.i && x.p === it.p).length };
+  return { p: S.spreads[S.cur][0] };
+}
+const bmSame = (a, b) => a.p === b.p && !a.r === !b.r &&
+  (!a.r || (Math.abs(a.r.x - b.r.x) < 0.02 && Math.abs(a.r.y - b.r.y) < 0.02));
+const bmLabel = b => `Pagina ${b.p + 1}` + (b.r ? `, vignetta ${b.n || ''}`.trimEnd() : '');
+function bmFind(list, here) {
+  const sp = S.spreads[S.cur] || [];
+  let i = list.findIndex(b => bmSame(b, here));
+  if (i < 0 && !here.r) i = list.findIndex(b => !b.r && sp.includes(b.p));
+  return i;
+}
+function markBm() {
+  if (!S.src) return;
+  const list = bmGet(), sp = S.spreads[S.cur] || [];
+  $('btnMark').classList.toggle('on', list.some(b => sp.includes(b.p)));
+  const box = $('thumbsIn');
+  if (box.children.length) {
+    const pages = new Set(list.map(b => b.p));
+    [...box.children].forEach((b, p) => b.classList.toggle('bm', pages.has(p)));
+  }
+}
+let bmCur = null;
+function openBookmarks() {
+  if (!S.src) return;
+  const list = bmGet(), here = bmHere(), i = bmFind(list, here);
+  bmCur = i >= 0 ? list[i] : here;
+  $('bmWhere').textContent = bmLabel(bmCur);
+  $('bmNote').value = i >= 0 ? list[i].note || '' : '';
+  $('btnBmSave').textContent = i >= 0 ? 'Aggiorna la nota' : 'Salva segnalibro';
+  $('btnBmDel').hidden = i < 0;
+  renderBmList();
+  $('bmDlg').showModal();
+}
+function renderBmList() {
+  const list = bmGet().sort((a, b) => a.p - b.p || (a.r && b.r ? a.r.y - b.r.y : 0));
+  const src = S.src, gen = S.gen;
+  $('bmList').replaceChildren(...list.map(b => {
+    const row = el('div', 'bm-item'), im = el('img'), t = el('div', 't'), h = el('b'), nt = el('span');
+    h.textContent = bmLabel(b); nt.textContent = b.note || '';
+    if (thumbUrls.has(b.p)) im.src = thumbUrls.get(b.p);
+    else src.canvas(b.p, 128).then(cv => { if (gen === S.gen) im.src = cv.toDataURL('image/jpeg', 0.7); cv.width = cv.height = 0; }).catch(() => {});
+    t.append(h, nt); row.append(im, t);
+    row.onclick = () => { $('bmDlg').close(); jumpToBm(b); };
+    return row;
+  }));
+}
+async function jumpToBm(b) {
+  const si = spreadOf(b.p); if (si < 0) return;
+  hideEnd();
+  if (si !== S.cur) { await ensureSpread(si); S.cur = si; show(); } else resetZoom();
+  if (b.r) await enterPanels(b);
+}
+$('btnBmSave').onclick = () => {
+  const list = bmGet(), note = $('bmNote').value.trim();
+  const i = list.findIndex(b => bmSame(b, bmCur));
+  const rec = Object.assign({}, bmCur, { note, t: Date.now() });
+  if (i >= 0) list[i] = rec; else list.push(rec);
+  bmSet(list); $('bmDlg').close();
+  toast(i >= 0 ? 'Nota aggiornata' : 'Segnalibro salvato');
+};
+$('btnBmDel').onclick = () => {
+  bmSet(bmGet().filter(b => !bmSame(b, bmCur))); $('bmDlg').close(); toast('Segnalibro tolto');
+};
+$('btnMark').onclick = openBookmarks;
+
+// ---------- filtri di lettura: luminosità, luce calda, colori invertiti (valgono ovunque) ----------
+const FKEY = 'mr.filt', FDEF = { bri: 100, warm: 0, inv: false };
+let filt = (() => { try { return Object.assign({}, FDEF, JSON.parse(localStorage.getItem(FKEY))); } catch { return Object.assign({}, FDEF); } })();
+function applyFilter() {
+  const f = [];
+  if (filt.inv) f.push('invert(1) hue-rotate(180deg)');
+  if (filt.bri !== 100) f.push(`brightness(${filt.bri / 100})`);
+  book.style.filter = f.join(' ');
+  $('warm').style.opacity = (filt.warm / 100 * 0.5).toFixed(3);
+  $('f-bri').value = filt.bri; $('f-briV').textContent = filt.bri + '%';
+  $('f-warm').value = filt.warm; $('f-warmV').textContent = filt.warm + '%';
+  $('f-inv').checked = filt.inv;
+  $('btnFilter').classList.toggle('on', filt.bri !== 100 || filt.warm !== 0 || filt.inv);
+  localStorage.setItem(FKEY, JSON.stringify(filt));
+}
+$('f-bri').oninput = e => { filt.bri = +e.target.value; applyFilter(); };
+$('f-warm').oninput = e => { filt.warm = +e.target.value; applyFilter(); };
+$('f-inv').onchange = e => { filt.inv = e.target.checked; applyFilter(); };
+$('btnFilterReset').onclick = () => { filt = Object.assign({}, FDEF); applyFilter(); };
+function closeFilter() { $('filterPop').hidden = true; }
+function toggleFilter() { if (S.src) $('filterPop').hidden = !$('filterPop').hidden; }
+$('btnFilter').onclick = toggleFilter;
+$('btnFilterOk').onclick = closeFilter;
+applyFilter();
+
 $('endCard').addEventListener('click', e => { if (e.target === $('endCard')) hideEnd(); });
