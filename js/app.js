@@ -74,7 +74,11 @@ async function openFile(file) {
 async function storeInLibrary(id, file, onlyAdd) {
   try {
     const old = await Library.get(id);
-    if (old) { if (!onlyAdd) await Library.patch(id, { opened: Date.now() }); }
+    if (old) {
+      // se i dati erano andati persi (versione vecchia), riaprire il file li rimette a posto
+      if (!(await Library.hasData(id)) && !(await Library.file(id))) await Library.setData(id, file, file.name);
+      if (!onlyAdd) await Library.patch(id, { opened: Date.now() });
+    }
     else {
       await Library.put({ id, name: file.name, size: file.size, blob: file, added: Date.now(), opened: onlyAdd ? 0 : Date.now(), pages: 0, thumb: null });
       if (onlyAdd) libThumb(id, file);
@@ -628,7 +632,15 @@ let libSeries = null;
 async function openFromLibrary(id) {
   const rec = await Library.get(id);
   if (!rec) { renderLibrary(); return false; }
-  const f = rec.blob instanceof File ? rec.blob : new File([rec.blob], rec.name, { type: rec.blob.type || '' });
+  loading(true);
+  let f = null;
+  try { f = await Library.file(id); } catch (e) { console.warn(e); } finally { loading(false); }
+  if (!f) {
+    // il browser ha perso i dati salvati: si riapre il file una volta e torna a posto
+    toast(`«${stripExt(rec.name)}» non è più nella memoria dell'app: sceglilo di nuovo dal telefono e lo risalvo`);
+    setTimeout(() => $('file').click(), 300);
+    return false;
+  }
   await openFile(f);
   return true;
 }
