@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1d1d22">
+<meta name="description" content="Lettore di manga da PDF: pagine da destra a sinistra, effetto sfoglia, funziona offline.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Manga">
+<title>Lettore Manga</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+<!-- pdf.js 3.11.174 (Mozilla, licenza Apache-2.0), incluso per l'uso offline -->
+<script src="vendor/pdf.min.js" defer></script>
+<script src="js/presets.js" defer></script>
+<script src="js/library.js" defer></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+
+<div id="bar">
+  <button id="btnLib" title="Libreria (L)" aria-label="Libreria">☰ <span class="txt">Libreria</span></button>
+  <div id="title"></div>
+  <button id="btnDevice" class="ghost" title="Dispositivo e impostazioni (S)"></button>
+  <button id="btnSettings" title="Impostazioni (S)" aria-label="Impostazioni">⚙</button>
+  <button id="btnFull" title="Schermo intero (F)" aria-label="Schermo intero">⛶</button>
+  <button id="btnHide" title="Nascondi le barre (H)" aria-label="Nascondi le barre">▭</button>
+</div>
+
+<div id="stage">
+  <div id="book"><div id="base"></div><div id="fx"></div></div>
+  <button id="btnZoom">Esci dallo zoom</button>
+  <button id="btnShow" title="Mostra le barre (H)" aria-label="Mostra le barre">☰</button>
+
+  <div id="home">
+    <div class="home-in">
+      <h1>Lettore Manga</h1>
+      <p class="mut">Apri un PDF: le pagine si leggono da destra a sinistra, con l'effetto sfoglia.</p>
+      <div class="home-actions">
+        <button id="btnOpen" class="primary">Apri PDF</button>
+        <button id="btnHomeSettings">⚙ Impostazioni</button>
+      </div>
+      <p class="mut small" id="hint"></p>
+      <h2 id="libTitle" hidden>I tuoi manga</h2>
+      <div id="libGrid"></div>
+    </div>
+  </div>
+</div>
+
+<div id="bottom">
+  <button id="btnFirst" title="Inizio">⏮</button>
+  <input id="slider" type="range" min="0" max="0" value="0" aria-label="Pagina">
+  <button id="btnLast" title="Fine">⏭</button>
+  <div id="label">—</div>
+</div>
+
+<input id="file" type="file" accept="application/pdf,.pdf" hidden>
+<div id="loading">Carico…</div>
+<div id="toast" role="status"></div>
+
+<!-- Scelta del dispositivo / impostazioni -->
+<dialog id="dlg">
+  <form method="dialog" id="dlgForm">
+    <header>
+      <h2 id="dlgTitle">Da dove stai leggendo?</h2>
+      <button value="close" class="ghost x" aria-label="Chiudi">✕</button>
+    </header>
+    <p class="mut" id="dlgIntro">Scegli il dispositivo: imposto io il modo migliore per leggere. Puoi cambiare tutto dopo.</p>
+    <div id="devices" class="devices"></div>
+
+    <div id="settings">
+      <h3>Lettura</h3>
+      <div class="row"><label for="s-rtl">Senso di lettura</label>
+        <select id="s-rtl" data-k="rtl">
+          <option value="true">Manga: da destra a sinistra</option>
+          <option value="false">Occidentale: da sinistra a destra</option>
+        </select></div>
+      <div class="row"><label for="s-mode">Pagine</label>
+        <select id="s-mode" data-k="mode">
+          <option value="auto">Automatico (doppie in orizzontale)</option>
+          <option value="double">Sempre doppie, affiancate</option>
+          <option value="single">Sempre una alla volta</option>
+        </select></div>
+      <div class="row"><label for="s-cover">Copertina da sola<small>La prima pagina resta singola, così le doppie tavole combaciano</small></label>
+        <input type="checkbox" id="s-cover" data-k="cover"></div>
+
+      <h3>Effetto pagina</h3>
+      <div class="row"><label for="s-effect">Cambio pagina</label>
+        <select id="s-effect" data-k="effect">
+          <option value="flip">Sfoglia (pagina che gira)</option>
+          <option value="slide">Scorrimento</option>
+          <option value="none">Nessuno, istantaneo</option>
+        </select></div>
+      <div class="row"><label for="s-speed">Velocità</label>
+        <select id="s-speed" data-k="speed">
+          <option value="fast">Veloce</option>
+          <option value="normal">Normale</option>
+          <option value="slow">Lenta</option>
+        </select></div>
+
+      <h3>Comandi</h3>
+      <div class="row"><label for="s-tap">Tocco o clic sulla pagina</label>
+        <select id="s-tap" data-k="tap">
+          <option value="thirds">Lati = sfoglia, centro = barre</option>
+          <option value="halves">Metà sinistra / destra = sfoglia</option>
+        </select></div>
+      <div class="row"><label for="s-hideBars">Nascondi le barre all'apertura</label>
+        <input type="checkbox" id="s-hideBars" data-k="hideBars"></div>
+      <div class="row"><label for="s-ui">Dimensione dei pulsanti</label>
+        <select id="s-ui" data-k="ui">
+          <option value="compact">Compatti (mouse)</option>
+          <option value="large">Grandi (dita)</option>
+        </select></div>
+
+      <h3>Schermo</h3>
+      <div class="row"><label for="s-theme">Sfondo</label>
+        <select id="s-theme" data-k="theme">
+          <option value="dark">Scuro</option>
+          <option value="black">Nero (OLED)</option>
+          <option value="light">Chiaro (e-ink)</option>
+        </select></div>
+      <div class="row"><label for="s-quality">Qualità immagine<small>Più alta = più nitida ma usa più memoria</small></label>
+        <select id="s-quality" data-k="quality">
+          <option value="low">Risparmio</option>
+          <option value="medium">Normale</option>
+          <option value="high">Alta</option>
+        </select></div>
+      <div class="row"><label for="s-wake">Schermo sempre acceso mentre leggi</label>
+        <input type="checkbox" id="s-wake" data-k="wake"></div>
+
+      <h3>Libreria</h3>
+      <div class="row"><label for="s-keep">Ricorda i PDF aperti<small>Li salva in questo browser per riaprirli senza cercarli</small></label>
+        <input type="checkbox" id="s-keep" data-k="keep"></div>
+
+      <div class="foot">
+        <button type="button" id="btnReset">Ripristina le impostazioni del dispositivo</button>
+        <span class="mut small" id="ovNote"></span>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+</body>
+</html>
