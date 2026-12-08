@@ -70,7 +70,27 @@
         <button id="btnHomeSettings">⚙ Impostazioni</button>
       </div>
       <p class="mut small" id="hint"></p>
-      <h2 id="libTitle" hidden><button id="libBack" class="ghost" hidden aria-label="Tutti i manga">←</button><span id="libName">I tuoi manga</span></h2>
+      <div id="cont" hidden>
+        <div id="contCov"></div>
+        <div class="cont-t">
+          <span id="contLbl" class="mut small"></span>
+          <b id="contName"></b>
+          <span id="contWhere" class="mut small"></span>
+          <div class="pr"><i id="contBar"></i></div>
+          <span id="contPos" class="mut small"></span>
+        </div>
+        <button id="contGo" class="primary" aria-label="Continua">▶</button>
+      </div>
+      <h2 id="libTitle" hidden><button id="libBack" class="ghost" hidden aria-label="Tutti i manga">←</button><span id="libName">I tuoi manga</span>
+        <button id="btnNewFolder" class="ghost small" hidden>＋ Cartella</button></h2>
+      <p id="libHint" class="mut small" hidden>Tieni premuto un manga e trascinalo su un altro per creare una cartella, o dentro una cartella per spostarlo.</p>
+      <div id="folderBar" hidden>
+        <button id="btnReadAll" class="primary">▶ Leggi tutto di fila</button>
+        <button id="btnRenFolder">✎ Rinomina</button>
+        <button id="btnDelFolder">🗑 Elimina cartella</button>
+        <p class="mut small">Tieni premuto un capitolo per riordinarlo, o trascinalo in alto per toglierlo dalla cartella.</p>
+      </div>
+      <div id="dropOut">⇧ Rilascia qui per toglierlo dalla cartella</div>
       <div id="libGrid"></div>
       <p class="mut small appver" id="homeVer"></p>
     </div>

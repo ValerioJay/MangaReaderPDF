@@ -1,6 +1,6 @@
 // Service worker: tiene l'app in cache così si apre anche senza internet.
 // Cambia VERSION a ogni rilascio per far scaricare i file nuovi.
-const VERSION = 'v5';
+const VERSION = 'v6';
 const CACHE = 'manga-reader-' + VERSION;
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',

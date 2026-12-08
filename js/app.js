@@ -42,32 +42,40 @@ async function openFile(file) {
     if (!kind) { toast('Formato non riconosciuto: apro PDF, CBZ, CBR e CB7'); return; }
     const id = Library.idOf(file);
     if (S.opt.keep) await storeInLibrary(id, file);
+    await openSource(id, file.name, () => Sources.open(file), S.opt.keep);
+  } catch (e) {
+    console.error(e);
+    toast('Non riesco ad aprirlo: ' + e.message);
+  } finally { loading(false); }
+}
+
+// apre una sorgente qualsiasi (file singolo o capitoli uniti) e riprende dal punto salvato
+async function openSource(id, name, make, keep) {
+  loading(true);
+  try {
     hideEnd(); closeThumbs();
     if (S.src) S.src.destroy();
     S.src = null;
     clearCache();
     const gen = ++S.gen;
-    const src = await Sources.open(file);
+    const src = await make();
     if (gen !== S.gen) { src.destroy(); return; }
     const sizes = src.sizes;
-    Object.assign(S, { src, id, name: file.name, sizes, cur: 0, quality: S.opt.quality, cropOn: !!S.opt.crop });
+    Object.assign(S, { src, id, name, sizes, cur: 0, quality: S.opt.quality, cropOn: !!S.opt.crop });
     S.crop.clear(); S.panels.clear();
     const r = sizes.map(s => s.w / s.h).filter(x => x <= 1.05).sort((a, b) => a - b);
     S.ratio = r.length ? r[r.length >> 1] : 0.7;
     document.body.classList.remove('home');
     if (S.opt.hideBars) document.body.classList.add('immersive');
     buildSpreads();
-    const saved = +localStorage.getItem('mr.pos.' + id);
-    S.cur = Math.max(0, spreadOf(saved || 0));
-    $('title').textContent = stripExt(file.name);
-    document.title = $('title').textContent + ' — Lettore Manga';
+    const saved = Math.min(+localStorage.getItem('mr.pos.' + id) || 0, sizes.length - 1);
+    S.cur = Math.max(0, spreadOf(saved));
+    document.title = stripExt(name) + ' — Lettore Manga';
     await ensureSpread(S.cur);
     show();
     updateWake();
-    if (S.opt.keep) afterOpen(id, gen);
-  } catch (e) {
-    console.error(e);
-    toast('Non riesco ad aprirlo: ' + e.message);
+    if (saved > 0) toast(`Riprendo da pagina ${saved + 1} di ${sizes.length}`);
+    if (keep) afterOpen(id, gen);
   } finally { loading(false); }
 }
 
@@ -254,12 +262,23 @@ function show() {
   book.classList.remove('clip');
   base.replaceChildren(makeView(S.cur));
   updateUI();
+  showTitle();
   ensureAround();
   markThumbs();
   markBm();
   localStorage.setItem('mr.pos.' + S.id, S.spreads[S.cur][0]);
 }
 
+// titolo in alto: con i capitoli uniti dice anche in che capitolo sei
+function showTitle() {
+  let t = stripExt(S.name);
+  const parts = S.src && S.src.parts, sp = S.spreads[S.cur];
+  if (parts && sp) {
+    const k = parts.findIndex(q => sp[0] >= q.start && sp[0] < q.start + q.n);
+    if (k >= 0) t += ` · ${k + 1}/${parts.length} ${stripExt(parts[k].name)}`;
+  }
+  $('title').textContent = t;
+}
 function updateUI() {
   const P = PRESETS[curDevice()];
   $('btnDevice').innerHTML = `${P.icon} <span class="txt">${P.label}</span>`;
@@ -628,11 +647,28 @@ async function closeBook() {
   renderLibrary();
 }
 
-// la libreria raggruppa i volumi della stessa serie; libSeries = serie aperta (o null)
-let libSeries = null;
+// ---------- libreria: cartelle, serie automatiche, progresso ----------
+// Le cartelle sono record {id:'folder|…', folder:true, name, order:[id…]}; un volume dentro ha it.folder = id.
+// I volumi fuori dalle cartelle si raggruppano da soli per serie (dal nome del file).
+let libView = null;          // null = libreria; {type:'series', key} o {type:'folder', id}
+let libCache = [];
+
+const isFolder = it => !!it.folder && it.folder === true;
+function folderItems(f, all) {
+  const inside = all.filter(it => !isFolder(it) && it.folder === f.id);
+  const ord = f.order || [];
+  return inside.sort((a, b) => {
+    const ia = ord.indexOf(a.id), ib = ord.indexOf(b.id);
+    if (ia >= 0 && ib >= 0) return ia - ib;
+    if (ia >= 0) return -1; if (ib >= 0) return 1;
+    return Series.cmp(a, b);
+  });
+}
+
 async function openFromLibrary(id) {
   const rec = await Library.get(id);
   if (!rec) { renderLibrary(); return false; }
+  if (isFolder(rec)) return openFolderAll(rec);
   loading(true);
   let f = null, why = '';
   try { f = await Library.file(id); } catch (e) { console.warn(e); why = e && (e.name || e.message); } finally { loading(false); }
@@ -646,57 +682,325 @@ async function openFromLibrary(id) {
   await openFile(f);
   return true;
 }
+// tutta la cartella di fila, come un manga solo (i capitoli uno dopo l'altro)
+async function openFolderAll(folder) {
+  const items = folderItems(folder, await Library.list());
+  if (!items.length) { toast('La cartella è vuota'); return false; }
+  loading(true);
+  try {
+    const files = [];
+    for (const it of items) {
+      const f = await Library.file(it.id);
+      if (!f) { toast(`Manca «${stripExt(it.name)}»: riaprilo dal telefono e riprova`); return false; }
+      files.push(f);
+    }
+    await Library.patch(folder.id, { opened: Date.now(), pages: items.every(it => it.pages) ? items.reduce((n, it) => n + it.pages, 0) : folder.pages || 0 });
+    await openSource(folder.id, folder.name, () => Sources.openMerged(files), true);
+    return true;
+  } catch (e) { console.error(e); toast('Non riesco ad aprirla: ' + e.message); return false; }
+  finally { loading(false); }
+}
+
+// a che punto sei: pagina, percentuale, letto
+function progressOf(it) {
+  const raw = localStorage.getItem('mr.pos.' + it.id), pos = +raw || 0, n = it.pages || 0;
+  const done = !!it.done || (n > 0 && pos + 1 >= n);
+  const started = done || raw !== null;
+  const pct = done ? 100 : started && n ? Math.round(100 * (pos + 1) / n) : 0;
+  const text = done ? '✓ Letto' : !started ? 'Da leggere' : n ? `Pag. ${pos + 1} di ${n} · ${pct}%` : `Pag. ${pos + 1}`;
+  return { pos, n, pct, done, started, text };
+}
+const shortName = it => { const v = Series.parse(it.name).vol; return v != null ? `${/cap|ch/i.test(it.name) ? 'Cap.' : 'Vol.'} ${v}` : stripExt(it.name); };
+
 function bookCard(it, label) {
-  const c = el('div', 'book-card'); c.title = it.name;
+  const c = el('div', 'book-card'); c.title = it.name; c.dataset.id = it.id; c.dataset.kind = 'book';
+  const pg = progressOf(it);
+  c.classList.toggle('done', pg.done);
   const cov = el('div', 'cov'); if (it.thumb) cov.style.backgroundImage = `url("${it.thumb}")`;
+  if (pg.done) { const d = el('span', 'badge ok'); d.textContent = '✓'; cov.append(d); }
+  else if (!pg.started) { const d = el('span', 'badge new'); d.textContent = 'Nuovo'; cov.append(d); }
   const nm = el('div', 'nm'); nm.textContent = label || stripExt(it.name);
-  const pr = el('div', 'pr'), bar = el('i');
-  const pos = +localStorage.getItem('mr.pos.' + it.id) || 0;
-  bar.style.width = it.pages ? Math.round(100 * (pos + 1) / it.pages) + '%' : '0';
-  pr.append(bar);
+  const pr = el('div', 'pr'), bar = el('i'); bar.style.width = pg.pct + '%'; pr.append(bar);
+  const st = el('div', 'sub mut'); st.textContent = pg.text;
   const del = el('button', 'del'); del.textContent = '✕'; del.title = 'Togli dalla libreria';
   del.onclick = async ev => {
     ev.stopPropagation();
     if (!confirm(`Togliere «${stripExt(it.name)}» dalla libreria?`)) return;
     await Library.remove(it.id); localStorage.removeItem('mr.pos.' + it.id); localStorage.removeItem('mr.bm.' + it.id); renderLibrary();
   };
-  c.onclick = () => openFromLibrary(it.id);
-  c.append(cov, nm, pr, del);
+  c.onclick = () => { if (!drag.justDropped) openFromLibrary(it.id); };
+  c.append(cov, nm, pr, st, del);
   return c;
 }
-function seriesCard(gr) {
-  const c = el('div', 'book-card series'); c.title = gr.series;
-  // copertina: il volume letto per ultimo
-  const last = gr.items.reduce((a, b) => (b.opened || 0) > (a.opened || 0) ? b : a);
-  const cov = el('div', 'cov'); if (last.thumb) cov.style.backgroundImage = `url("${last.thumb}")`;
-  const cnt = el('span', 'cnt'); cnt.textContent = gr.items.length;
-  cov.append(cnt);
-  const nm = el('div', 'nm'); nm.textContent = gr.series;
-  const sub = el('div', 'sub mut'); sub.textContent = `${gr.items.length} volumi`;
-  c.onclick = () => { libSeries = gr.key; renderLibrary(); $('home').scrollTop = 0; };
-  c.append(cov, nm, sub);
+// copertina a mosaico (fino a 4 copertine) per cartelle e serie
+function mosaic(items) {
+  const m = el('div', 'cov mosaic');
+  const th = items.filter(x => x.thumb).slice(0, 4);
+  m.classList.add('n' + Math.max(1, th.length));
+  th.forEach(x => { const i = el('i'); i.style.backgroundImage = `url("${x.thumb}")`; m.append(i); });
+  return m;
+}
+function groupCard(kind, title, items, onOpen, extra) {
+  const c = el('div', 'book-card group ' + kind); c.title = title; c.dataset.kind = kind;
+  if (extra) Object.assign(c.dataset, extra);
+  const cov = mosaic(items);
+  const tag = el('span', 'tag'); tag.textContent = kind === 'folder' ? '📁' : '📚'; cov.append(tag);
+  const cnt = el('span', 'cnt'); cnt.textContent = items.length; cov.append(cnt);
+  const nm = el('div', 'nm'); nm.textContent = title;
+  const read = items.filter(it => progressOf(it).done).length;
+  const pr = el('div', 'pr'), bar = el('i'); bar.style.width = items.length ? Math.round(100 * read / items.length) + '%' : '0'; pr.append(bar);
+  const sub = el('div', 'sub mut'); sub.textContent = items.length ? `${read} di ${items.length} letti` : 'Vuota: trascina qui i capitoli';
+  c.append(cov, nm, pr, sub);
+  const last = items.filter(x => x.opened).sort((a, b) => b.opened - a.opened)[0];
+  if (last) {
+    const lp = progressOf(last), s2 = el('div', 'sub at');
+    s2.textContent = '▸ ' + shortName(last) + (lp.started && !lp.done ? `, pag. ${lp.pos + 1}` : '');
+    c.append(s2);
+  }
+  c.onclick = () => { if (!drag.justDropped) onOpen(); };
   return c;
 }
+
+// «Continua a leggere»: l'ultimo aperto; se è finito, il successivo (nella cartella o nella serie)
+function nextAfter(it, all) {
+  if (it.folder && it.folder !== true) {
+    const f = all.find(x => x.id === it.folder);
+    if (f) { const list = folderItems(f, all); return list[list.findIndex(x => x.id === it.id) + 1] || null; }
+  }
+  if (isFolder(it)) return null;
+  const key = Series.parse(it.name).key;
+  const same = all.filter(x => !isFolder(x) && !x.folder && Series.parse(x.name).key === key).sort(Series.cmp);
+  return same[same.findIndex(x => x.id === it.id) + 1] || null;
+}
+function continueCard(all) {
+  const box = $('cont');
+  const last = all.filter(it => it.opened).sort((a, b) => b.opened - a.opened)[0];
+  if (!last || libView) { box.hidden = true; return; }
+  let it = last, label = 'Continua a leggere', pg = progressOf(last);
+  if (pg.done) {
+    const nx = nextAfter(last, all);
+    if (!nx) { box.hidden = true; return; }
+    it = nx; label = 'Prossimo da leggere'; pg = progressOf(nx);
+  }
+  $('contLbl').textContent = label;
+  const where = it.folder && it.folder !== true ? (all.find(x => x.id === it.folder) || {}).name : '';
+  $('contName').textContent = stripExt(it.name);
+  $('contWhere').textContent = where ? '📁 ' + where : '';
+  $('contPos').textContent = pg.text;
+  $('contBar').style.width = pg.pct + '%';
+  $('contCov').style.backgroundImage = it.thumb ? `url("${it.thumb}")` : '';
+  $('contGo').onclick = () => openFromLibrary(it.id);
+  box.onclick = e => { if (!e.target.closest('button')) openFromLibrary(it.id); };
+  box.hidden = false;
+}
+
 async function renderLibrary() {
   const grid = $('libGrid');
-  let items = [];
-  try { items = await Library.list(); } catch (e) { console.warn(e); }
-  const groups = Series.group(items);
-  const open = libSeries && groups.find(gr => gr.key === libSeries);
-  if (!open) libSeries = null;
-  $('libTitle').hidden = !items.length;
-  $('libBack').hidden = !open;
-  $('libName').textContent = open ? open.series : 'I tuoi manga';
-  if (open) {
-    grid.replaceChildren(...open.items.map(it => {
-      const v = Series.parse(it.name).vol;
-      return bookCard(it, v != null ? `Vol. ${v}` : stripExt(it.name));
-    }));
+  let all = [];
+  try { all = await Library.list(); } catch (e) { console.warn(e); }
+  libCache = all;
+  const folders = all.filter(isFolder);
+  const loose = all.filter(it => !isFolder(it) && !(it.folder && folders.some(f => f.id === it.folder)));
+  let view = libView;
+  if (view && view.type === 'folder' && !folders.some(f => f.id === view.id)) view = libView = null;
+  const groups = Series.group(loose);
+  if (view && view.type === 'series' && !groups.some(g => g.key === view.key && g.items.length > 1)) view = libView = null;
+  continueCard(all);
+  $('libTitle').hidden = !all.length;
+  $('libBack').hidden = !view;
+  $('folderBar').hidden = !(view && view.type === 'folder');
+  $('btnNewFolder').hidden = !!view || !all.some(it => !isFolder(it));
+  $('libHint').hidden = !!view || loose.length < 2;
+  document.body.classList.toggle('in-folder', !!(view && view.type === 'folder'));
+  if (view && view.type === 'folder') {
+    const f = folders.find(x => x.id === view.id), items = folderItems(f, all);
+    $('libName').textContent = '📁 ' + f.name;
+    $('btnReadAll').disabled = !items.length;
+    const fp = progressOf(f);
+    $('btnReadAll').textContent = fp.started && !fp.done ? `▶ Continua di fila (pag. ${fp.pos + 1})` : '▶ Leggi tutto di fila';
+    grid.replaceChildren(...items.map(it => bookCard(it, shortName(it))));
+    if (!items.length) { const e = el('p', 'mut small empty'); e.textContent = 'Cartella vuota. Torna alla libreria, tieni premuto un capitolo e trascinalo qui.'; grid.append(e); }
+  } else if (view && view.type === 'series') {
+    const g = groups.find(x => x.key === view.key);
+    $('libName').textContent = g.series;
+    grid.replaceChildren(...g.items.map(it => bookCard(it, shortName(it))));
   } else {
-    grid.replaceChildren(...groups.map(gr => gr.items.length > 1 ? seriesCard(gr) : bookCard(gr.items[0])));
+    $('libName').textContent = 'I tuoi manga';
+    const cards = [
+      ...folders.sort((a, b) => (b.opened || b.added || 0) - (a.opened || a.added || 0)).map(f => {
+        const items = folderItems(f, all);
+        return groupCard('folder', f.name, items, () => { libView = { type: 'folder', id: f.id }; renderLibrary(); $('home').scrollTop = 0; }, { id: f.id });
+      }),
+      ...groups.map(g => g.items.length > 1
+        ? groupCard('series', g.series, g.items, () => { libView = { type: 'series', key: g.key }; renderLibrary(); $('home').scrollTop = 0; }, { key: g.key })
+        : bookCard(g.items[0])),
+    ];
+    grid.replaceChildren(...cards);
   }
 }
-$('libBack').onclick = () => { libSeries = null; renderLibrary(); };
+$('libBack').onclick = () => { libView = null; renderLibrary(); };
+
+// ---------- cartelle ----------
+async function newFolder(name, ids) {
+  const id = 'folder|' + Date.now();
+  await Library.put({ id, folder: true, name, order: ids || [], added: Date.now(), opened: 0, pages: 0, thumb: null, size: 0 });
+  for (const x of ids || []) await Library.patch(x, { folder: id });
+  return id;
+}
+$('btnNewFolder').onclick = async () => {
+  const name = prompt('Nome della nuova cartella:', 'Nuova cartella');
+  if (name === null) return;
+  await newFolder(name.trim() || 'Nuova cartella');
+  toast('Cartella creata: tieni premuto un manga e trascinalo dentro');
+  renderLibrary();
+};
+$('btnReadAll').onclick = async () => { const f = await Library.get(libView.id); if (f) openFolderAll(f); };
+$('btnRenFolder').onclick = async () => {
+  const f = await Library.get(libView.id); if (!f) return;
+  const name = prompt('Nuovo nome della cartella:', f.name);
+  if (name === null || !name.trim()) return;
+  await Library.patch(f.id, { name: name.trim() }); renderLibrary();
+};
+$('btnDelFolder').onclick = async () => {
+  const f = await Library.get(libView.id); if (!f) return;
+  if (!confirm(`Eliminare la cartella «${f.name}»? I capitoli restano nella libreria.`)) return;
+  for (const it of folderItems(f, await Library.list())) await Library.patch(it.id, { folder: null });
+  await Library.remove(f.id); localStorage.removeItem('mr.pos.' + f.id); localStorage.removeItem('mr.bm.' + f.id);
+  libView = null; renderLibrary();
+};
+// sposta un volume in una cartella (in fondo, o prima di beforeId)
+async function moveTo(itemId, folderId, beforeId) {
+  const all = await Library.list();
+  const it = all.find(x => x.id === itemId); if (!it) return;
+  const old = it.folder && it.folder !== true ? all.find(x => x.id === it.folder) : null;
+  if (old && old.id !== folderId) await Library.patch(old.id, { order: folderItems(old, all).map(x => x.id).filter(x => x !== itemId) });
+  await Library.patch(itemId, { folder: folderId || null });
+  if (folderId) {
+    const f = all.find(x => x.id === folderId);
+    const ids = folderItems(f, all).map(x => x.id).filter(x => x !== itemId);
+    const k = beforeId ? ids.indexOf(beforeId) : -1;
+    if (k >= 0) ids.splice(k, 0, itemId); else ids.push(itemId);
+    await Library.patch(folderId, { order: ids });
+  }
+}
+
+// ---------- trascinamento: tieni premuto (dito) o trascina (mouse) ----------
+const drag = { on: false, justDropped: false };
+function dropTargetAt(x, y) {
+  const elx = document.elementFromPoint(x, y);
+  if (!elx) return null;
+  const out = elx.closest('#dropOut'); if (out) return { kind: 'out', el: out };
+  const card = elx.closest('.book-card');
+  if (!card || card === drag.card) return null;
+  return { kind: card.dataset.kind, el: card };
+}
+function clearDropMarks() { document.querySelectorAll('.drop-in, .drop-before').forEach(x => x.classList.remove('drop-in', 'drop-before')); }
+function startDrag(card, x, y) {
+  drag.on = true; drag.card = card;
+  const r = card.getBoundingClientRect();
+  drag.dx = x - r.left; drag.dy = y - r.top;
+  const g = card.cloneNode(true); g.classList.add('ghost');
+  g.style.width = r.width + 'px'; g.style.left = r.left + 'px'; g.style.top = r.top + 'px';
+  document.body.append(g); drag.ghost = g;
+  card.classList.add('lifted');
+  document.body.classList.add('dragging-card');
+  if (navigator.vibrate) navigator.vibrate(12);
+}
+function moveDrag(x, y) {
+  const g = drag.ghost;
+  g.style.left = (x - drag.dx) + 'px'; g.style.top = (y - drag.dy) + 'px';
+  clearDropMarks();
+  const t = dropTargetAt(x, y);
+  drag.target = t;
+  if (t) {
+    if (t.kind === 'out') t.el.classList.add('drop-in');
+    else if (t.kind === 'folder' || ((t.kind === 'book' || t.kind === 'series') && !libView)) t.el.classList.add('drop-in');
+    else if (t.kind === 'book' && libView && libView.type === 'folder') t.el.classList.add('drop-before');
+    else drag.target = null;
+  }
+  // scorrimento automatico vicino ai bordi
+  const h = $('home'), hr = h.getBoundingClientRect();
+  drag.scroll = y < hr.top + 70 ? -12 : y > hr.bottom - 70 ? 12 : 0;
+  if (drag.scroll && !drag.raf) { const tick = () => { if (!drag.on || !drag.scroll) { drag.raf = 0; return; } h.scrollTop += drag.scroll; drag.raf = requestAnimationFrame(tick); }; drag.raf = requestAnimationFrame(tick); }
+}
+async function endDrag(cancel) {
+  const { card, ghost, target } = drag;
+  drag.on = false; drag.scroll = 0;
+  clearDropMarks();
+  document.body.classList.remove('dragging-card');
+  drag.justDropped = true; setTimeout(() => { drag.justDropped = false; }, 350);
+  if (cancel || !target) {
+    // torna al suo posto
+    const r = card.getBoundingClientRect();
+    ghost.animate([{ left: ghost.style.left, top: ghost.style.top }, { left: r.left + 'px', top: r.top + 'px' }], { duration: 180, easing: 'ease-out' })
+      .finished.then(() => { ghost.remove(); card.classList.remove('lifted'); });
+    return;
+  }
+  ghost.animate([{ transform: 'scale(1.06)', opacity: 1 }, { transform: 'scale(.4)', opacity: 0 }], { duration: 200, easing: 'ease-in', fill: 'forwards' })
+    .finished.then(() => ghost.remove());
+  const kind = card.dataset.kind;
+  // cosa trascino: un volume, o tutti i volumi di una serie automatica
+  const ids = kind === 'book' ? [card.dataset.id] : kind === 'series'
+    ? libCache.filter(it => !isFolder(it) && !it.folder && Series.parse(it.name).key === card.dataset.key).sort(Series.cmp).map(it => it.id) : [];
+  try {
+    if (target.kind === 'out') {
+      for (const id of ids) await moveTo(id, null);
+      toast('Tolto dalla cartella');
+    } else if (target.kind === 'folder' && kind !== 'folder') {
+      for (const id of ids) await moveTo(id, target.el.dataset.id);
+      toast(`Spostato in «${target.el.title}»`);
+    } else if (target.kind === 'book' && libView && libView.type === 'folder' && kind === 'book') {
+      await moveTo(card.dataset.id, libView.id, target.el.dataset.id);
+    } else if (target.kind === 'book' && !libView && kind !== 'folder') {
+      // un manga sopra un altro: nuova cartella con tutti e due (come sulla Home dell'iPhone)
+      const other = libCache.find(x => x.id === target.el.dataset.id);
+      const all = [...ids, other.id].map(id => libCache.find(x => x.id === id)).sort(Series.cmp).map(x => x.id);
+      const name = prompt('Nome della nuova cartella:', Series.parse(other.name).series) ;
+      if (name === null) { renderLibrary(); return; }
+      await newFolder(name.trim() || Series.parse(other.name).series, all);
+      toast(`Cartella «${name.trim() || Series.parse(other.name).series}» creata`);
+    } else if (target.kind === 'series' && kind === 'book') {
+      // sopra una serie: cartella con la serie + questo
+      const key = target.el.dataset.key;
+      const sIds = libCache.filter(it => !isFolder(it) && !it.folder && Series.parse(it.name).key === key).map(it => it.id);
+      const all = [...new Set([...sIds, ...ids])].map(id => libCache.find(x => x.id === id)).sort(Series.cmp).map(x => x.id);
+      const name = prompt('Nome della nuova cartella:', target.el.title);
+      if (name === null) { renderLibrary(); return; }
+      await newFolder(name.trim() || target.el.title, all);
+    }
+  } catch (e) { console.error(e); toast('Non sono riuscito a spostarlo'); }
+  renderLibrary();
+}
+(() => {
+  const grid = $('home');
+  let pend = null;     // pressione in attesa di diventare trascinamento
+  grid.addEventListener('pointerdown', e => {
+    const card = e.target.closest('.book-card');
+    if (!card || e.target.closest('.del, button') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (card.dataset.kind === 'folder' && !libView) { /* le cartelle non si trascinano */ }
+    pend = { card, x: e.clientX, y: e.clientY, id: e.pointerId, touch: e.pointerType !== 'mouse' };
+    if (pend.touch) pend.timer = setTimeout(() => {
+      if (!pend || card.dataset.kind === 'folder') return;
+      startDrag(card, pend.x, pend.y);
+    }, 380);
+  });
+  grid.addEventListener('pointermove', e => {
+    if (drag.on) { moveDrag(e.clientX, e.clientY); return; }
+    if (!pend || e.pointerId !== pend.id) return;
+    const d = Math.hypot(e.clientX - pend.x, e.clientY - pend.y);
+    if (pend.touch) { if (d > 10) { clearTimeout(pend.timer); pend = null; } return; }   // il dito scorre la pagina
+    if (d > 8 && pend.card.dataset.kind !== 'folder') { startDrag(pend.card, pend.x, pend.y); moveDrag(e.clientX, e.clientY); }
+  });
+  const up = e => {
+    if (pend) { clearTimeout(pend.timer); pend = null; }
+    if (drag.on) endDrag(e.type === 'pointercancel');
+  };
+  grid.addEventListener('pointerup', up);
+  grid.addEventListener('pointercancel', up);
+  // mentre trascini col dito la pagina non deve scorrere (iPhone)
+  document.addEventListener('touchmove', e => { if (drag.on) e.preventDefault(); }, { passive: false });
+  grid.addEventListener('contextmenu', e => { if (e.target.closest('.book-card')) e.preventDefault(); });
+})();
 
 // ---------- fine del volume: propone il successivo della stessa serie ----------
 let nextId = null;
@@ -704,13 +1008,12 @@ const endShown = () => !$('endCard').hidden;
 function hideEnd() { $('endCard').hidden = true; }
 async function nextVolume() {
   try {
-    const items = await Library.list(), key = Series.parse(S.name).key;
-    const same = items.filter(it => Series.parse(it.name).key === key).sort(Series.cmp);
-    const i = same.findIndex(it => it.id === S.id);
-    return i >= 0 ? same[i + 1] || null : null;
+    const all = await Library.list(), cur = all.find(x => x.id === S.id);
+    return cur ? nextAfter(cur, all) : null;
   } catch { return null; }
 }
 async function showEnd() {
+  Library.patch(S.id, { done: true }).catch(() => {});
   const nx = await nextVolume();
   nextId = nx ? nx.id : null;
   $('endNext').hidden = !nx;
@@ -925,7 +1228,7 @@ if ('launchQueue' in window) {
   });
 }
 // versione dell'app (la stessa di sw.js): si vede in fondo alla home e nelle impostazioni
-const APP_VERSION = 'v5';
+const APP_VERSION = 'v6';
 document.querySelectorAll('.appver').forEach(x => x.textContent = 'Versione ' + APP_VERSION);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   // quando arriva una versione nuova: se non stai leggendo ricarico subito, se no te lo dico
