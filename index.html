@@ -27,6 +27,8 @@
   <button id="btnLib" title="Libreria (L)" aria-label="Libreria">☰ <span class="txt">Libreria</span></button>
   <div id="title"></div>
   <button id="btnDevice" class="ghost" title="Dispositivo e impostazioni (S)"></button>
+  <button id="btnMark" title="Segnalibri e note (B)" aria-label="Segnalibri e note">🔖</button>
+  <button id="btnFilter" title="Luminosità e filtri (N)" aria-label="Luminosità e filtri">☀</button>
   <button id="btnSettings" title="Impostazioni (S)" aria-label="Impostazioni">⚙</button>
   <button id="btnFull" title="Schermo intero (F)" aria-label="Schermo intero">⛶</button>
   <button id="btnHide" title="Nascondi le barre (H)" aria-label="Nascondi le barre">▭</button>
@@ -34,7 +36,14 @@
 
 <div id="stage">
   <div id="book"><div id="base"></div><div id="fx"></div></div>
+  <div id="warm"></div>
   <button id="btnZoom">Esci dallo zoom</button>
+  <div id="filterPop" hidden>
+    <div class="frow"><label for="f-bri">Luminosità</label><input id="f-bri" type="range" min="25" max="130" step="1"><span id="f-briV"></span></div>
+    <div class="frow"><label for="f-warm">Luce calda</label><input id="f-warm" type="range" min="0" max="100" step="1"><span id="f-warmV"></span></div>
+    <div class="frow"><label for="f-inv">Inverti i colori<small>Pagine scure con il testo chiaro</small></label><input id="f-inv" type="checkbox"></div>
+    <div class="fact"><button id="btnFilterReset" type="button">Ripristina</button><button id="btnFilterOk" type="button" class="primary">Fatto</button></div>
+  </div>
   <div id="endCard" hidden>
     <div class="end-in">
       <p class="mut">Fine del volume</p>
@@ -80,6 +89,26 @@
 <input id="file" type="file" accept="application/pdf,.pdf,.cbz,.cbr,.cb7,.zip,.rar,.7z,application/zip,application/x-cbz,application/x-cbr,application/vnd.comicbook+zip,application/vnd.comicbook-rar,application/x-rar-compressed,application/vnd.rar" multiple hidden>
 <div id="loading">Carico…</div>
 <div id="toast" role="status"></div>
+
+<!-- Segnalibri e note -->
+<dialog id="bmDlg">
+  <form method="dialog" id="bmForm">
+    <header>
+      <h2>Segnalibri</h2>
+      <button value="close" class="ghost x" aria-label="Chiudi">✕</button>
+    </header>
+    <div class="bm-cur">
+      <b id="bmWhere"></b>
+      <textarea id="bmNote" rows="3" placeholder="Nota (facoltativa)"></textarea>
+      <div class="bm-act">
+        <button type="button" id="btnBmDel" hidden>Togli</button>
+        <button type="button" id="btnBmSave" class="primary">Salva segnalibro</button>
+      </div>
+    </div>
+    <h3 id="bmListTitle">In questo volume</h3>
+    <div id="bmList"></div>
+  </form>
+</dialog>
 
 <!-- Scelta del dispositivo / impostazioni -->
 <dialog id="dlg">
