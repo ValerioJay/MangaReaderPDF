@@ -86,7 +86,7 @@ async function storeInLibrary(id, file, onlyAdd) {
     }
   } catch (e) {
     console.warn(e);
-    toast('Non c\'è spazio per salvarlo nella libreria: lo leggo comunque');
+    toast(`Non riesco a salvarlo nella libreria (${e && (e.name || e.message)}): lo leggo comunque`);
   }
 }
 // copertina per i file aggiunti senza aprirli
@@ -618,6 +618,7 @@ function toast(msg) {
 // ---------- home e libreria ----------
 async function closeBook() {
   closeFilter();
+  if (navigator.serviceWorker && navigator.serviceWorker.controller && window.__swNew) { location.reload(); return; }
   if (S.src) S.src.destroy();
   S.src = null; S.gen++; clearCache(); hideEnd(); closeThumbs(); clearThumbs();
   base.replaceChildren(); fx.replaceChildren(); resetZoom();
@@ -633,8 +634,9 @@ async function openFromLibrary(id) {
   const rec = await Library.get(id);
   if (!rec) { renderLibrary(); return false; }
   loading(true);
-  let f = null;
-  try { f = await Library.file(id); } catch (e) { console.warn(e); } finally { loading(false); }
+  let f = null, why = '';
+  try { f = await Library.file(id); } catch (e) { console.warn(e); why = e && (e.name || e.message); } finally { loading(false); }
+  if (!f && why) { toast(`Non riesco a leggerlo dalla libreria (${why}). Sceglilo di nuovo dal telefono.`); return false; }
   if (!f) {
     // il browser ha perso i dati salvati: si riapre il file una volta e torna a posto
     toast(`«${stripExt(rec.name)}» non è più nella memoria dell'app: sceglilo di nuovo dal telefono e lo risalvo`);
@@ -922,8 +924,21 @@ if ('launchQueue' in window) {
     if (p.files && p.files.length) openMany(await Promise.all(p.files.map(h => h.getFile())));
   });
 }
+// versione dell'app (la stessa di sw.js): si vede in fondo alla home e nelle impostazioni
+const APP_VERSION = 'v5';
+document.querySelectorAll('.appver').forEach(x => x.textContent = 'Versione ' + APP_VERSION);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(e => console.warn(e)));
+  // quando arriva una versione nuova: se non stai leggendo ricarico subito, se no te lo dico
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded) return;
+    if (!S.src) { reloaded = true; location.reload(); }
+    else { window.__swNew = true; toast('È pronta una versione nuova dell\'app: si attiva quando torni alla libreria'); }
+  });
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+    .then(r => { r.update().catch(() => {}); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); }); })
+    .catch(e => console.warn(e)));
 }
 
 // ---------- avvio ----------
