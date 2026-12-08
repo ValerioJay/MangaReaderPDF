@@ -2,44 +2,83 @@
 'use strict';
 
 const Library = (() => {
-  const DB = 'manga-reader', STORE = 'books';
+  // v2: i dati dei file stanno in uno store a parte ('files') come ArrayBuffer.
+  // Prima si salvava direttamente il File scelto: Safari su iPhone/iPad ne tiene solo un riferimento
+  // a un file temporaneo che sparisce quando chiudi l'app, e il manga non si apriva più.
+  const DB = 'manga-reader', STORE = 'books', FILES = 'files';
   let dbp = null;
 
   function db() {
     if (!dbp) dbp = new Promise((res, rej) => {
-      const rq = indexedDB.open(DB, 1);
-      rq.onupgradeneeded = () => rq.result.createObjectStore(STORE, { keyPath: 'id' });
+      const rq = indexedDB.open(DB, 2);
+      rq.onupgradeneeded = () => {
+        const d = rq.result;
+        if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE, { keyPath: 'id' });
+        if (!d.objectStoreNames.contains(FILES)) d.createObjectStore(FILES, { keyPath: 'id' });
+      };
       rq.onsuccess = () => res(rq.result);
       rq.onerror = () => rej(rq.error);
     });
     return dbp;
   }
-  async function tx(mode, fn) {
+  async function tx(stores, mode, fn) {
     const d = await db();
     return new Promise((res, rej) => {
-      const t = d.transaction(STORE, mode), st = t.objectStore(STORE);
-      const out = fn(st);
+      const t = d.transaction(stores, mode);
+      const out = fn(...[].concat(stores).map(n => t.objectStore(n)));
       t.oncomplete = () => res(out && 'result' in out ? out.result : undefined);
       t.onerror = t.onabort = () => rej(t.error);
     });
   }
-
+  const strip = rec => { if (!rec) return rec; const { blob, ...meta } = rec; return meta; };
   const idOf = file => `${file.name}|${file.size}`;
+  const typeOf = name => /\.pdf$/i.test(name) ? 'application/pdf' : '';
+
+  // copia vera dei byte (non un riferimento al file scelto)
+  async function bytes(blob) { return blob.arrayBuffer(); }
+  async function putData(id, blob, name) {
+    const data = await bytes(blob);
+    await tx(FILES, 'readwrite', st => st.put({ id, data, type: blob.type || typeOf(name) }));
+  }
 
   return {
     idOf,
-    // elenco senza i PDF (solo dati leggeri), dal più recente
+    // elenco senza i dati dei file, dal più recente
     async list() {
-      const all = await tx('readonly', st => st.getAll());
-      return all.map(({ blob, ...meta }) => meta).sort((a, b) => b.opened - a.opened);
+      const all = await tx(STORE, 'readonly', st => st.getAll());
+      return all.map(strip).sort((a, b) => b.opened - a.opened);
     },
-    get: id => tx('readonly', st => st.get(id)),
-    async put(rec) { await tx('readwrite', st => st.put(rec)); },
+    async get(id) { return strip(await tx(STORE, 'readonly', st => st.get(id))); },
+    // rec: dati del volume + blob (il file); il file finisce nello store dei dati
+    async put(rec) {
+      const { blob, ...meta } = rec;
+      if (blob) await putData(rec.id, blob, rec.name);
+      await tx(STORE, 'readwrite', st => st.put(meta));
+    },
     async patch(id, fields) {
-      const rec = await this.get(id); if (!rec) return;
-      Object.assign(rec, fields); await this.put(rec);
+      await tx(STORE, 'readwrite', st => {
+        const rq = st.get(id);
+        rq.onsuccess = () => { if (rq.result) st.put(Object.assign(rq.result, fields)); };
+      });
     },
-    remove: id => tx('readwrite', st => st.delete(id)),
+    async hasData(id) {
+      return !!(await tx(FILES, 'readonly', st => st.getKey(id)));
+    },
+    async setData(id, blob, name) { await putData(id, blob, name); },
+    // il file del volume; null se non è più leggibile (salvato con la versione vecchia e perso dal browser)
+    async file(id) {
+      const meta = await tx(STORE, 'readonly', st => st.get(id));
+      if (!meta) return null;
+      const f = await tx(FILES, 'readonly', st => st.get(id));
+      if (f) return new File([f.data], meta.name, { type: f.type || typeOf(meta.name) });
+      if (!meta.blob) return null;
+      try {                                     // record della versione vecchia: lo sposto nel formato nuovo
+        await putData(id, meta.blob, meta.name);
+        await tx(STORE, 'readwrite', st => st.put(strip(meta)));
+        return this.file(id);
+      } catch (e) { console.warn('file non leggibile', e); return null; }
+    },
+    remove: id => tx([STORE, FILES], 'readwrite', (a, b) => { a.delete(id); b.delete(id); }),
   };
 })();
 
