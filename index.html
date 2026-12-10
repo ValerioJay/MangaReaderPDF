@@ -38,6 +38,7 @@
   <div id="book"><div id="base"></div><div id="fx"></div></div>
   <div id="warm"></div>
   <button id="btnZoom">Esci dallo zoom</button>
+  <button id="btnPanels" title="Zoom vignetta per vignetta (V)" aria-label="Zoom vignetta per vignetta" aria-pressed="false"><span class="ico">▣</span><span class="txt">Vignette</span></button>
   <div id="filterPop" hidden>
     <div class="frow"><label for="f-bri">Luminosità</label><input id="f-bri" type="range" min="25" max="130" step="1"><span id="f-briV"></span></div>
     <div class="frow"><label for="f-warm">Luce calda</label><input id="f-warm" type="range" min="0" max="100" step="1"><span id="f-warmV"></span></div>
@@ -179,7 +180,7 @@
           <option value="thirds">Lati = sfoglia, centro = barre</option>
           <option value="halves">Metà sinistra / destra = sfoglia</option>
         </select></div>
-      <div class="row"><label for="s-panels">Doppio tocco sulle vignette<small>Ingrandisce la vignetta; poi lati o swipe passano alla vignetta dopo</small></label>
+      <div class="row"><label for="s-panels">Pulsante vignette ▣<small>Ingrandisce una vignetta alla volta; lati, swipe o frecce passano alla dopo. Il doppio tocco resta lo zoom normale</small></label>
         <input type="checkbox" id="s-panels" data-k="panels"></div>
       <div class="row"><label for="s-hideBars">Nascondi le barre all'apertura</label>
         <input type="checkbox" id="s-hideBars" data-k="hideBars"></div>

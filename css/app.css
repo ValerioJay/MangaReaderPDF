@@ -78,6 +78,17 @@ body.theme-light .view.dbl::after { display: none; }
 #btnShow { position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left));
   z-index: 5; display: none; opacity: .35; }
 #btnShow:hover { opacity: 1; }
+/* pulsante vignette: sempre a portata di pollice mentre si legge */
+#btnPanels { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: 12px; z-index: 5;
+  display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 0 14px; opacity: .8;
+  box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+#btnPanels .ico { font-size: 1.15em; }
+#btnPanels.on { color: var(--acc); border-color: var(--acc); opacity: 1; }
+#btnPanels.busy { opacity: .5; }
+body.immersive #btnPanels { bottom: max(12px, env(safe-area-inset-bottom)); opacity: .45; }
+body.immersive #btnPanels .txt { display: none; }
+body.immersive #btnPanels.on { opacity: .9; }
+body.home #btnPanels, body.no-panels #btnPanels { display: none; }
 body.immersive.tap-halves:not(.home) #btnShow { display: inline-flex; }
 
 /* home e libreria */
