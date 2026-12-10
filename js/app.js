@@ -362,7 +362,14 @@ const goSide = side => go((side === 'left') === S.opt.rtl ? 1 : -1); // lato toc
 const Z = { s: 1, x: 0, y: 0 };
 function applyZoom() {
   book.style.transform = Z.s === 1 ? '' : `translate(${Z.x}px,${Z.y}px) scale(${Z.s})`;
-  $('btnZoom').style.display = Z.s > 1 ? 'inline-flex' : 'none';
+  syncZoomUi();
+}
+// pulsante "esci" in alto e pulsante vignette acceso solo quando servono
+function syncZoomUi() {
+  $('btnZoom').style.display = Z.s > 1 || PM.on ? 'inline-flex' : 'none';
+  $('btnZoom').textContent = PM.on ? 'Esci dalle vignette' : 'Esci dallo zoom';
+  $('btnPanels').classList.toggle('on', PM.on);
+  $('btnPanels').setAttribute('aria-pressed', PM.on ? 'true' : 'false');
 }
 function resetZoom() { PM.on = false; Z.s = 1; Z.x = Z.y = 0; applyZoom(); }
 function smoothZoom() { book.classList.add('pz'); clearTimeout(smoothZoom.t); smoothZoom.t = setTimeout(() => book.classList.remove('pz'), 400); }
@@ -382,7 +389,7 @@ function zoomAt(s, cx, cy) {
   if (Z.s < 1.02) resetZoom(); else { clampZoom(); applyZoom(); }
 }
 
-// ---------- vignette: doppio tocco per ingrandire una vignetta, poi si scorre fra le altre ----------
+// ---------- vignette: il pulsante ▣ ingrandisce la prima vignetta, poi lati / swipe / frecce scorrono le altre ----------
 const PM = { on: false, list: [], i: 0, busy: false };   // list: [{p, r}] con r in frazioni dell'immagine della pagina
 
 async function panelsOf(p) {
@@ -418,7 +425,7 @@ function panelZoom(anim) {
   Z.y = H / 2 - book.offsetTop - (r.y + r.h / 2) * s;
   if (anim) smoothZoom();
   book.style.transform = `translate(${Z.x}px,${Z.y}px) scale(${Z.s})`;
-  $('btnZoom').style.display = 'inline-flex';
+  syncZoomUi();
 }
 // vignette di tutta la doppia pagina, nell'ordine di lettura; una pagina senza vignette riconosciute
 // conta come una vignetta sola grande quanto la pagina, così non viene saltata
@@ -437,8 +444,7 @@ async function enterPanels(at) {
   const list = await spreadPanels(si);
   if (gen !== S.gen || si !== S.cur || S.anim) return false;
   if (!list.length) return false;
-  // doppio tocco su pagine senza vignette: meglio lo zoom normale
-  if (at && at.x !== undefined && list.every(it => it.whole)) return false;
+  if (list.every(it => it.whole) && !(at && at.r)) return false;   // nessuna vignetta riconosciuta
   let i = at === 'last' ? list.length - 1 : 0;
   if (at && at.r) {           // una vignetta precisa (da un segnalibro)
     const k = list.findIndex(it => it.p === at.p && Math.abs(it.r.x - at.r.x) < 0.02 && Math.abs(it.r.y - at.r.y) < 0.02);
@@ -476,10 +482,22 @@ async function stepPanel(d) {
     if (await goTo(S.cur + d)) await enterPanels(d > 0 ? 'first' : 'last');
   } finally { PM.busy = false; }
 }
-async function doubleTap(x, y) {
-  if (PM.on || Z.s > 1) { smoothZoom(); resetZoom(); return; }
-  if (await enterPanels({ x, y })) return;
-  smoothZoom(); zoomAt(2.5, x, y);      // vignette non riconosciute: zoom normale sul punto toccato
+// doppio tocco: zoom normale sul punto toccato (o esce dallo zoom / dalle vignette)
+function doubleTap(x, y) {
+  smoothZoom();
+  if (PM.on || Z.s > 1) resetZoom(); else zoomAt(2.5, x, y);
+}
+// pulsante vignette: entra dalla prima vignetta della pagina, o esce
+let panelsBusy = false;
+async function togglePanels() {
+  if (!S.src) return;
+  if (PM.on) { smoothZoom(); resetZoom(); return; }
+  if (panelsBusy) return;
+  panelsBusy = true; $('btnPanels').classList.add('busy');
+  try {
+    if (Z.s > 1) resetZoom();
+    if (!await enterPanels('first')) toast('In questa pagina non trovo vignette');
+  } finally { panelsBusy = false; $('btnPanels').classList.remove('busy'); }
 }
 
 // ---------- tocchi, clic, rotellina ----------
@@ -543,7 +561,6 @@ function pointerEnd(e) {
   const quick = performance.now() - done.t0 < 350;
   if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
     const x = e.clientX, y = e.clientY;
-    if (!S.opt.panels) { if (Z.s <= 1 || PM.on) tapAction(x); return; }
     // doppio tocco: il tocco singolo aspetta un attimo per capire se ne arriva un secondo
     if (lastTap && performance.now() - lastTap.t < 300 && Math.hypot(x - lastTap.x, y - lastTap.y) < 40) {
       clearTimeout(tapTimer); lastTap = null; doubleTap(x, y); return;
@@ -595,7 +612,7 @@ document.addEventListener('keydown', e => {
   else if (k === 'Home') goTo(0);
   else if (k === 'End') goTo(S.spreads.length - 1);
   else if (k === 'Escape') { if (endShown()) hideEnd(); else if ($('thumbs').hidden) resetZoom(); else closeThumbs(); }
-  else if (k === 'v') { if (PM.on) resetZoom(); else enterPanels('first').then(ok => ok || toast('In questa pagina non trovo vignette')); }
+  else if (k === 'v') togglePanels();
   else if (k === 't') toggleThumbs();
   else if (k === 'b') openBookmarks();
   else if (k === 'n') toggleFilter();
@@ -1108,6 +1125,7 @@ function applyOpts() {
   ['dark', 'black', 'light'].forEach(t => b.toggle('theme-' + t, S.opt.theme === t));
   b.toggle('ui-large', S.opt.ui === 'large');
   b.toggle('tap-halves', S.opt.tap === 'halves');
+  b.toggle('no-panels', !S.opt.panels);
   document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--bar').trim();
   setHint();
   if (S.src) {
@@ -1122,8 +1140,8 @@ function applyOpts() {
 }
 function setHint() {
   $('hint').innerHTML = S.opt.tap === 'halves'
-    ? 'Trascina qui un PDF, CBZ o CBR. Sfoglia con un clic sulle metà della pagina, le frecce ← → o la rotellina. Doppio clic su una vignetta per ingrandirla.'
-    : 'Tocca i lati della pagina o fai swipe per sfogliare, il centro per mostrare le barre. Doppio tocco su una vignetta per ingrandirla e scorrere le altre.';
+    ? 'Trascina qui un PDF, CBZ o CBR. Sfoglia con un clic sulle metà della pagina, le frecce ← → o la rotellina. Doppio clic per lo zoom, ▣ Vignette (o V) per leggere una vignetta alla volta.'
+    : 'Tocca i lati della pagina o fai swipe per sfogliare, il centro per mostrare le barre. Doppio tocco o due dita per lo zoom, ▣ Vignette per leggere una vignetta alla volta.';
 }
 
 function fillDialog() {
@@ -1206,7 +1224,8 @@ $('btnSettings').onclick = $('btnDevice').onclick = $('btnHomeSettings').onclick
 $('btnFull').onclick = toggleFull;
 if (!document.fullscreenEnabled) $('btnFull').classList.add('nofs');
 $('btnHide').onclick = $('btnShow').onclick = toggleBars;
-$('btnZoom').onclick = resetZoom;
+$('btnZoom').onclick = () => { smoothZoom(); resetZoom(); };
+$('btnPanels').onclick = togglePanels;
 $('btnFirst').onclick = () => goTo(0);
 $('btnLast').onclick = () => goTo(S.spreads.length - 1);
 $('slider').oninput = e => { if (!S.anim) { S.cur = +e.target.value; show(); } };
@@ -1228,7 +1247,7 @@ if ('launchQueue' in window) {
   });
 }
 // versione dell'app (la stessa di sw.js): si vede in fondo alla home e nelle impostazioni
-const APP_VERSION = 'v6';
+const APP_VERSION = 'v7';
 document.querySelectorAll('.appver').forEach(x => x.textContent = 'Versione ' + APP_VERSION);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   // quando arriva una versione nuova: se non stai leggendo ricarico subito, se no te lo dico

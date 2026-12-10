@@ -23,8 +23,11 @@ Senso di lettura, copertina singola e libreria valgono per tutti i dispositivi.
 
 **Libreria**: i PDF aperti restano salvati nel browser (IndexedDB) con copertina e punto di lettura, per riaprirli al volo anche offline.
 
-**Vignette**: doppio tocco (o doppio clic) su una vignetta la ingrandisce; poi lati, swipe o frecce passano alla
-vignetta successiva, anche nella pagina dopo. Doppio tocco di nuovo per uscire. Si disattiva nelle impostazioni.
+**Vignette** (pulsante ▣ in basso a destra, o V): ingrandisce la prima vignetta della pagina; poi lati, swipe o
+frecce passano alla vignetta successiva, nell'ordine di lettura, anche nella pagina dopo. In vista a doppia pagina
+finisce le vignette della pagina destra e poi passa a quelle della sinistra (rtl). Il riconoscimento regge canalini
+bianchi o neri, vignette inclinate, nuvolette che escono dal riquadro, bande del PDF e scan a doppia pagina.
+Doppio tocco e due dita fanno sempre lo zoom normale. Il pulsante si nasconde nelle impostazioni.
 
 **Segnalibri e note** (🔖 o B): salva la pagina, o la vignetta ingrandita, con una nota; l'elenco porta lì con un tocco.
 

@@ -245,18 +245,31 @@ const Sources = (() => {
 // ---------- analisi dell'immagine: margini bianchi e vignette ----------
 const Pix = (() => {
   // immagine in scala di grigi ridotta (max lato lungo = M)
-  function gray(src, sw, sh, M) {
+  function gray(src, sw, sh, M, rx = 0, rw = sw) {
     const k = Math.min(1, M / Math.max(sw, sh));
     const w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k));
+    // riduzione a metà per volta: un solo salto grande fa "sfarfallare" i retini e sporca i canalini
+    let s = src, sx = rx, sW = rw, sH = sh, tmp = null;
+    while (sW > w * 2.2) {
+      const c = document.createElement('canvas'); c.width = Math.round(sW / 2); c.height = Math.round(sH / 2);
+      const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+      x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+      x.drawImage(s, sx, 0, sW, sH, 0, 0, c.width, c.height);
+      if (tmp) tmp.width = tmp.height = 0;
+      s = tmp = c; sx = 0; sW = c.width; sH = c.height;
+    }
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     const ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingQuality = 'high';
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
-    ctx.drawImage(src, 0, 0, w, h);
+    ctx.drawImage(s, sx, 0, sW, sH, 0, 0, w, h);
+    if (tmp) tmp.width = tmp.height = 0;
     const d = ctx.getImageData(0, 0, w, h).data, g = new Uint8Array(w * h);
     for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (d[j] * 299 + d[j + 1] * 587 + d[j + 2] * 114) / 1000;
     cv.width = cv.height = 0;
     return { g, w, h };
   }
+
 
   // bordo da togliere, in frazioni {x,y,w,h}, o null se non conviene
   function cropBox(src, sw, sh) {
@@ -286,78 +299,183 @@ const Pix = (() => {
     return r;
   }
 
-  // vignette con il taglio a X/Y sugli spazi bianchi (o neri) fra i riquadri; ordine di lettura rtl o ltr
+  // vignette: 1) tolgo le bande uniformi ai bordi (letterbox di PDF/scan), 2) lo sfondo (bianco o nero)
+  // collegato al bordo della pagina è il "canalino" fra le vignette, 3) taglio ricorsivo lungo linee
+  // dritte o leggermente inclinate che passano quasi solo nel canalino (tollera nuvolette e scritte
+  // che lo attraversano), 4) ogni pezzo diventa il rettangolo del suo contenuto. Ordine rtl o ltr.
   function panels(src, sw, sh, rtl) {
-    const { g, w, h } = gray(src, sw, sh, 700);
-    const edge = [];
-    for (let x = 0; x < w; x++) edge.push(g[x], g[(h - 1) * w + x]);
-    for (let y = 0; y < h; y++) edge.push(g[y * w], g[y * w + w - 1]);
-    edge.sort((a, b) => a - b);
-    const darkBg = edge[edge.length >> 1] < 90;
-    const ink = darkBg ? v => v > 110 : v => v < 200;
-    const M = new Uint8Array(w * h);
-    for (let i = 0; i < M.length; i++) M[i] = ink(g[i]) ? 1 : 0;
-    const minGap = Math.max(2, Math.round(Math.min(w, h) * 0.006));
-    const minSeg = Math.round(Math.min(w, h) * 0.06);
-    const out = [];
-
-    // spazi vuoti lungo un asse dentro r, restituisce i tratti pieni
-    function segments(r, horiz) {
-      const len = horiz ? r.h : r.w, across = horiz ? r.w : r.h, tol = Math.max(1, across * 0.004);
-      const empty = new Uint8Array(len);
-      for (let i = 0; i < len; i++) {
-        let c = 0;
-        if (horiz) { const row = (r.y + i) * w + r.x; for (let x = 0; x < r.w; x++) c += M[row + x]; }
-        else { const col = r.x + i; for (let y = 0; y < r.h; y++) c += M[(r.y + y) * w + col]; }
-        empty[i] = c <= tol ? 1 : 0;
-      }
-      const segs = []; let i = 0;
-      while (i < len) {
-        while (i < len && empty[i]) i++;
-        if (i >= len) break;
-        let j = i;
-        // un tratto pieno finisce solo su uno spazio vuoto lungo almeno minGap
-        while (j < len) {
-          if (!empty[j]) { j++; continue; }
-          let k = j; while (k < len && empty[k]) k++;
-          if (k - j >= minGap || k >= len) break;
-          j = k;
-        }
-        if (j - i >= minSeg) segs.push([i, j]);
-        i = j;
-      }
-      return segs;
+    if (sw <= sh * 1.15) return page(src, sw, sh, rtl, 0, sw);
+    // immagine larga = due pagine affiancate (scan a doppia pagina): ogni metà per conto suo,
+    // divise sulla colonna più uniforme vicino al centro, e si legge prima la pagina di destra (rtl)
+    const { g, w, h } = gray(src, sw, sh, 400);
+    let bestX = w >> 1, bestV = Infinity;
+    for (let x = Math.round(w * 0.42); x <= Math.round(w * 0.58); x++) {
+      let s = 0, s2 = 0;
+      for (let y = 0; y < h; y++) { const v = g[y * w + x]; s += v; s2 += v * v; }
+      const v = s2 / h - (s / h) ** 2;
+      if (v < bestV) { bestV = v; bestX = x; }
     }
-    function trim(r) {
-      let { x, y, w: rw, h: rh } = r;
-      const has = (xx, yy) => M[yy * w + xx];
-      const rowE = yy => { for (let xx = x; xx < x + rw; xx++) if (has(xx, yy)) return false; return true; };
-      const colE = xx => { for (let yy = y; yy < y + rh; yy++) if (has(xx, yy)) return false; return true; };
-      while (rh > 1 && rowE(y)) { y++; rh--; }
-      while (rh > 1 && rowE(y + rh - 1)) rh--;
-      while (rw > 1 && colE(x)) { x++; rw--; }
-      while (rw > 1 && colE(x + rw - 1)) rw--;
-      return { x, y, w: rw, h: rh };
-    }
-    function cut(r, depth) {
-      r = trim(r);
-      if (r.w < minSeg || r.h < minSeg) return;
-      if (depth < 8) {
-        const hs = segments(r, true);
-        if (hs.length > 1) { hs.forEach(([a, b]) => cut({ x: r.x, y: r.y + a, w: r.w, h: b - a }, depth + 1)); return; }
-        const vs = segments(r, false);
-        if (vs.length > 1) {
-          (rtl ? vs.slice().reverse() : vs).forEach(([a, b]) => cut({ x: r.x + a, y: r.y, w: b - a, h: r.h }, depth + 1));
-          return;
-        }
-      }
-      out.push(r);
-    }
-    cut({ x: 0, y: 0, w, h }, 0);
-    const res = out.filter(r => r.w * r.h > w * h * 0.015)
-      .map(r => ({ x: r.x / w, y: r.y / h, w: r.w / w, h: r.h / h }));
-    return res;
+    const cx = Math.round(bestX / w * sw);
+    const map = (list, x0, ww) => list.map(r => ({ x: (x0 + r.x * ww) / sw, y: r.y, w: r.w * ww / sw, h: r.h }));
+    let left = map(page(src, cx, sh, rtl, 0, cx), 0, cx), right = map(page(src, sw - cx, sh, rtl, cx, sw - cx), cx, sw - cx);
+    // una metà senza vignette conta come una vignetta sola, così non viene saltata
+    if (!left.length && right.length) left = [{ x: 0, y: 0, w: cx / sw, h: 1 }];
+    if (!right.length && left.length) right = [{ x: cx / sw, y: 0, w: 1 - cx / sw, h: 1 }];
+    return rtl ? right.concat(left) : left.concat(right);
   }
+  function page(src, sw, sh, rtl, rx, rw) {
+    const { g, w, h } = gray(src, sw, sh, 800, rx, rw);
+    // 1) bande uniformi ai bordi
+    const flatRow = (y, x0, x1) => { let lo = 255, hi = 0; for (let x = x0; x < x1; x += 2) { const v = g[y * w + x]; if (v < lo) lo = v; if (v > hi) hi = v; } return hi - lo < 40; };
+    const flatCol = (x, y0, y1) => { let lo = 255, hi = 0; for (let y = y0; y < y1; y += 2) { const v = g[y * w + x]; if (v < lo) lo = v; if (v > hi) hi = v; } return hi - lo < 40; };
+    let T = 0, B = h, L = 0, R = w;
+    const cls = v => v > 185 ? 1 : v < 70 ? 2 : 0, last = [0, 0, 0, 0];   // colore della banda più interna per lato
+    for (let again = true, k = 0; again && k < 4; k++) {     // es. banda bianca ai lati + margine nero: più giri
+      again = false;
+      while (T < h * 0.3 && flatRow(T, L + 3, R - 3)) { last[0] = cls(g[T * w + ((L + R) >> 1)]); T++; again = true; }
+      while (B > h * 0.7 && flatRow(B - 1, L + 3, R - 3)) { B--; last[1] = cls(g[B * w + ((L + R) >> 1)]); again = true; }
+      while (L < w * 0.3 && flatCol(L, T + 3, B - 3)) { last[2] = cls(g[((T + B) >> 1) * w + L]); L++; again = true; }
+      while (R > w * 0.7 && flatCol(R - 1, T + 3, B - 3)) { R--; last[3] = cls(g[((T + B) >> 1) * w + R]); again = true; }
+    }
+    const lastT = last.filter(c => c);
+    const side = [];
+    for (let x = L; x < R; x++) side.push(g[T * w + x], g[(B - 1) * w + x]);
+    for (let y = T; y < B; y++) side.push(g[y * w + L], g[y * w + R - 1]);
+    const nW = side.filter(v => v > 185).length, nK = side.filter(v => v < 70).length;
+    const sW = lastT.filter(c => c === 1).length, sK = lastT.filter(c => c === 2).length;
+    const tries = [];
+    // le bande tolte dicono di che colore è il margine; se non ce ne sono guardo il bordo
+    if (sW + sK >= 2 && sW !== sK) tries.push(sW > sK);
+    else {
+      if (nW >= side.length * 0.1 || nW >= nK) tries.push(true);
+      if (nK >= side.length * 0.1 || nK > nW) tries.push(false);
+    }
+    let best = null;
+    for (const white of tries) {
+      const cuts = [], res = segment(white, cuts);
+      // preferisco i tagli più puliti (canalino vero), poi la pagina più coperta
+      const score = res.length > 1 ? cuts.reduce((s, f) => s + f, 0) / cuts.length + res.reduce((s, r) => s + r.w * r.h, 0) * 0.1 : 0;
+      if (!best || score > best.score) best = { res, score };
+    }
+    return best.res;
+
+    function segment(white, cuts) {
+      // 2) canalino: sfondo raggiungibile dal bordo
+      const bgv = white ? Math.max(170, med(side.filter(v => v > 185)) - 45) : Math.min(90, med(side.filter(v => v < 70)) + 45);
+      const isBg = white ? v => v >= bgv : v => v <= bgv;
+      const G = new Uint8Array(w * h);           // 1 = canalino
+      const stack = [];
+      const push = i => { if (!G[i] && isBg(g[i])) { G[i] = 1; stack.push(i); } };
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (x < L || x >= R || y < T || y >= B) G[y * w + x] = 1;      // bande tolte = margine
+      }
+      for (let x = L; x < R; x++) { push(T * w + x); push((B - 1) * w + x); }
+      for (let y = T; y < B; y++) { push(y * w + L); push(y * w + R - 1); }
+      while (stack.length) {
+        const i = stack.pop(), x = i % w, y = (i - x) / w;
+        if (x > L) push(i - 1); if (x < R - 1) push(i + 1);
+        if (y > T) push(i - w); if (y < B - 1) push(i + w);
+      }
+      const minSide = Math.round(Math.min(R - L, B - T) * 0.1);
+      const out = [];
+      // una regione è un rettangolo più dei semipiani (le linee di taglio già fatte)
+      const inside = (cons, x, y) => { for (const c of cons) if ((c.a * x + c.b * y - c.c) * c.s < 0) return false; return true; };
+      function inkBox(box, cons) {
+        let x0 = w, y0 = h, x1 = -1, y1 = -1, n = 0;
+        for (let y = box.y0; y < box.y1; y++) for (let x = box.x0; x < box.x1; x++) {
+          if (G[y * w + x] || (cons.length && !inside(cons, x, y))) continue;
+          n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+        return n ? { x0, y0, x1: x1 + 1, y1: y1 + 1, n } : null;
+      }
+      const big = b => b && b.x1 - b.x0 >= minSide && b.y1 - b.y0 >= minSide && b.n > (b.x1 - b.x0) * (b.y1 - b.y0) * 0.12;
+      // miglior linea di taglio: horiz = linea quasi orizzontale (y = p + t*(x-cx))
+      function bestLine(box, cons, horiz, angles, step, lo, hi) {
+        const along0 = horiz ? box.x0 : box.y0, along1 = horiz ? box.x1 : box.y1;
+        const pos0 = horiz ? box.y0 : box.x0, pos1 = horiz ? box.y1 : box.x1;
+        const mid = (along0 + along1) / 2, span = along1 - along0;
+        let top = null;
+        for (const t of angles) {
+          const drift = Math.abs(t) * span / 2;
+          let run = null;
+          const from = Math.max(pos0 + 2 + drift, lo === undefined ? -1e9 : lo), to = Math.min(pos1 - 2 - drift, hi === undefined ? 1e9 : hi);
+          for (let p = Math.round(from); p < to; p += step) {
+            let n = 0, gut = 0;
+            for (let a = along0; a < along1; a += 3) {
+              const q = Math.round(p + t * (a - mid));
+              const x = horiz ? a : q, y = horiz ? q : a;
+              if (x < 0 || y < 0 || x >= w || y >= h || (cons.length && !inside(cons, x, y))) continue;
+              n++; gut += G[y * w + x];
+            }
+            const f = n > span / 6 ? gut / n : 0;   // un campione ogni 3 pixel: almeno metà linea nella regione
+            if (!top || f > top.f + 1e-9) { top = { f, t, p, p1: p }; run = top; }
+            else if (run && run.t === t && Math.abs(f - top.f) < 1e-9 && p === run.p1 + step) run.p1 = p;
+            else run = null;
+          }
+        }
+        if (!top) return null;
+        top.p = (top.p + top.p1) / 2;
+        top.mid = mid;
+        return top;
+      }
+      // linea inclinata: prima a passi larghi, poi rifinita intorno alla migliore
+      function bestSlant(box, cons, horiz) {
+        const c = bestLine(box, cons, horiz, SLANT, 2);
+        if (!c || c.f < 0.7) return c;
+        const r = bestLine(box, cons, horiz, [c.t - 0.011, c.t, c.t + 0.011], 1, c.p - 2, c.p + 3);
+        return r && r.f >= c.f ? r : c;
+      }
+      function lineCons(L, horiz, s) {
+        return horiz ? { a: -L.t, b: 1, c: L.p - L.t * L.mid, s } : { a: 1, b: -L.t, c: L.p - L.t * L.mid, s };
+      }
+      function split(box, cons, horiz, L) {
+        const c1 = cons.concat(lineCons(L, horiz, -1)), c2 = cons.concat(lineCons(L, horiz, 1));
+        const b1 = inkBox(box, c1), b2 = inkBox(box, c2);
+        if (!b1 || !b2) return null;
+        const k1 = big(b1), k2 = big(b2);
+        if (!(k1 && k2) && !((k1 || k2) && L.f > 0.97)) return null;   // rifilare un bordo solo su canalino pulito
+        if (k1 && k2) cuts.push(L.f);
+        const parts = [[b1, c1], [b2, c2]];          // b1: sopra / a sinistra
+        return horiz || !rtl ? parts : parts.reverse();
+      }
+      // prova le linee in ordine: orizzontale prima (righe di vignette), salvo che la verticale sia molto più pulita
+      function choose(box, cons, hL, vL, thr, margin) {
+        const ok = L => L && L.f >= thr;
+        const order = ok(hL) && !(ok(vL) && vL.f > hL.f + margin) ? [[true, hL], [false, vL]] : [[false, vL], [true, hL]];
+        for (const [horiz, L] of order) if (ok(L)) { const p = split(box, cons, horiz, L); if (p) return p; }
+        return null;
+      }
+      const SLANT = [];
+      for (let k = -8; k <= 8; k++) if (k) SLANT.push(k * 0.022);
+      function cut(box, cons, depth) {
+        if (!big(box)) return;
+        if (depth < 9) {
+          let parts = choose(box, cons, bestLine(box, cons, true, [0], 1), bestLine(box, cons, false, [0], 1), 0.82, 0.12);
+          if (!parts) parts = choose(box, cons, bestSlant(box, cons, true), bestSlant(box, cons, false), 0.86, 0.05);
+          if (parts) { parts.forEach(([b, c]) => cut(b, c, depth + 1)); return; }
+        }
+        out.push(box);
+      }
+      const all = inkBox({ x0: 0, y0: 0, x1: w, y1: h }, []);
+      if (all) cut(all, [], 0);
+      const pad = Math.round(Math.min(w, h) * 0.004);
+      const area = (R - L) * (B - T);
+      const thin = Math.min(R - L, B - T) * 0.15;
+      const kept = out.filter(b => {
+        const bw = b.x1 - b.x0, bh = b.y1 - b.y0;
+        if (bw * bh < area * 0.025) return false;
+        return !(Math.min(bw, bh) < thin && Math.max(bw / bh, bh / bw) > 5);   // strisce sottili: scarti
+      });
+      // le vignette devono coprire buona parte della pagina, altrimenti è una pagina unica (o una copertina)
+      if (kept.reduce((s, b) => s + (b.x1 - b.x0) * (b.y1 - b.y0), 0) < area * 0.5) return [];
+      return kept.map(b => {
+          const x0 = Math.max(0, b.x0 - pad), y0 = Math.max(0, b.y0 - pad);
+          const x1 = Math.min(w, b.x1 + pad), y1 = Math.min(h, b.y1 + pad);
+          return { x: x0 / w, y: y0 / h, w: (x1 - x0) / w, h: (y1 - y0) / h };
+        });
+    }
+  }
+  function med(a) { if (!a.length) return 128; a = a.slice().sort((x, y) => x - y); return a[a.length >> 1]; }
 
   return { cropBox, panels };
 })();
