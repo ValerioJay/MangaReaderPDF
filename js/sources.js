@@ -447,8 +447,9 @@ const Pix = (() => {
       }
       const SLANT = [];
       for (let k = -8; k <= 8; k++) if (k) SLANT.push(k * 0.022);
+      const orphans = [];
       function cut(box, cons, depth) {
-        if (!big(box)) return;
+        if (!big(box)) { orphans.push(box); return; }
         if (depth < 9) {
           let parts = choose(box, cons, bestLine(box, cons, true, [0], 1), bestLine(box, cons, false, [0], 1), 0.82, 0.12);
           if (!parts) parts = choose(box, cons, bestSlant(box, cons, true), bestSlant(box, cons, false), 0.86, 0.05);
@@ -463,9 +464,37 @@ const Pix = (() => {
       const thin = Math.min(R - L, B - T) * 0.15;
       const kept = out.filter(b => {
         const bw = b.x1 - b.x0, bh = b.y1 - b.y0;
-        if (bw * bh < area * 0.025) return false;
-        return !(Math.min(bw, bh) < thin && Math.max(bw / bh, bh / bw) > 5);   // strisce sottili: scarti
+        const ok = bw * bh >= area * 0.025 && !(Math.min(bw, bh) < thin && Math.max(bw / bh, bh / bw) > 5);
+        if (!ok) orphans.push(b);
+        return ok;
       });
+      // i pezzi scartati attaccati a una vignetta (nuvolette su fondo bianco aperto, didascalie) tornano
+      // dentro quella vignetta: meglio un riquadro un po' più grande che una nuvoletta tagliata a metà
+      const near = Math.min(R - L, B - T) * 0.05;
+      const ov = (a0, a1, b0, b1) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0)) / Math.max(1, a1 - a0);
+      const tol = near * 0.3;
+      const inter = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+      for (const o of orphans) {
+        if (o.n < 20) continue;
+        let best = null, bestGap = near;
+        for (const k of kept) {
+          let gap = Infinity;
+          // sopra o sotto la vignetta, dentro la sua larghezza e più corto di lei
+          if (ov(o.x0, o.x1, k.x0, k.x1) >= 0.8 && o.y1 - o.y0 <= (k.y1 - k.y0) * 0.7) {
+            if (o.y0 >= k.y1 - tol) gap = o.y0 - k.y1; else if (o.y1 <= k.y0 + tol) gap = k.y0 - o.y1;
+          }
+          // di fianco, dentro la sua altezza e più stretto di lei
+          if (ov(o.y0, o.y1, k.y0, k.y1) >= 0.8 && o.x1 - o.x0 <= (k.x1 - k.x0) * 0.7) {
+            if (o.x0 >= k.x1 - tol) gap = Math.min(gap, o.x0 - k.x1); else if (o.x1 <= k.x0 + tol) gap = Math.min(gap, k.x0 - o.x1);
+          }
+          if (gap <= bestGap) { bestGap = Math.max(0, gap); best = k; }
+        }
+        if (!best) continue;
+        const m = { x0: Math.min(best.x0, o.x0), y0: Math.min(best.y0, o.y0), x1: Math.max(best.x1, o.x1), y1: Math.max(best.y1, o.y1) };
+        // non deve invadere le vignette vicine
+        if (kept.some(k => k !== best && inter(m, k) > 0.1 * (k.x1 - k.x0) * (k.y1 - k.y0))) continue;
+        Object.assign(best, m);
+      }
       // le vignette devono coprire buona parte della pagina, altrimenti è una pagina unica (o una copertina)
       if (kept.reduce((s, b) => s + (b.x1 - b.x0) * (b.y1 - b.y0), 0) < area * 0.5) return [];
       return kept.map(b => {
