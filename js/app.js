@@ -419,7 +419,8 @@ function panelZoom(anim) {
   if (!b) return;
   const r = { x: b.x + it.r.x * b.w, y: b.y + it.r.y * b.h, w: it.r.w * b.w, h: it.r.h * b.h };
   const W = stage.clientWidth, H = stage.clientHeight;
-  const s = Math.max(1, Math.min(6, 0.96 * Math.min(W / r.w, H / r.h)));
+  // la vignetta intera, con un po' di margine; mai oltre 4x (oltre si vedono solo i pixel)
+  const s = Math.max(1, Math.min(4, 0.9 * Math.min(W / r.w, H / r.h)));
   Z.s = s;
   Z.x = W / 2 - book.offsetLeft - (r.x + r.w / 2) * s;
   Z.y = H / 2 - book.offsetTop - (r.y + r.h / 2) * s;
@@ -1247,7 +1248,7 @@ if ('launchQueue' in window) {
   });
 }
 // versione dell'app (la stessa di sw.js): si vede in fondo alla home e nelle impostazioni
-const APP_VERSION = 'v7';
+const APP_VERSION = 'v8';
 document.querySelectorAll('.appver').forEach(x => x.textContent = 'Versione ' + APP_VERSION);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   // quando arriva una versione nuova: se non stai leggendo ricarico subito, se no te lo dico
