@@ -1447,7 +1447,7 @@ if ('launchQueue' in window) {
   });
 }
 // versione dell'app (la stessa di sw.js): si vede in fondo alla home e nelle impostazioni
-const APP_VERSION = 'v10';
+const APP_VERSION = 'v11';
 document.querySelectorAll('.appver').forEach(x => x.textContent = 'Versione ' + APP_VERSION);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   // quando arriva una versione nuova: se non stai leggendo ricarico subito, se no te lo dico
@@ -1681,6 +1681,14 @@ $('btnInstHow').onclick = async () => {
   if (S.src) await closeBook();
   showInstall(true); $('home').scrollTop = 0;
 };
+
+// ---------- niente zoom del browser fuori dal lettore ----------
+// Safari su iPhone/iPad ignora user-scalable=no: blocco i suoi gesti di zoom (gesturestart) e il pinch a due dita.
+// Il lettore ha il suo zoom (pointer events sullo stage) e non ne risente.
+const inReader = t => !!S.src && !!t && !!t.closest && !!t.closest('#stage') && !t.closest('#home, #endCard, #filterPop');
+['gesturestart', 'gesturechange', 'gestureend'].forEach(n => document.addEventListener(n, e => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 && !inReader(e.target)) e.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', e => { if (!inReader(e.target)) e.preventDefault(); }, { passive: false });
 
 // ---------- avvio ----------
 showInstall();
