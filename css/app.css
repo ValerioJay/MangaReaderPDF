@@ -51,7 +51,7 @@ body.home #btnHide, body.home #btnLib, body.home #btnSettings { display: none; }
 /* palco */
 #stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
   overflow: hidden; touch-action: none; background: var(--page-bg); }
-body.home #stage { touch-action: auto; }
+body.home #stage { touch-action: pan-x pan-y; }
 #book { position: relative; transform-origin: 0 0; }
 #book.clip { overflow: hidden; }
 #base, #fx { position: absolute; inset: 0; }
@@ -100,7 +100,7 @@ body.home #btnPanels, body.no-panels #btnPanels { display: none; }
 body.immersive.tap-halves:not(.home) #btnShow { display: inline-flex; }
 
 /* home e libreria */
-#home { position: absolute; inset: 0; overflow-y: auto; display: none; padding: 24px 16px 40px; touch-action: auto; }
+#home { position: absolute; inset: 0; overflow-y: auto; display: none; padding: 24px 16px 40px; touch-action: pan-y; }
 body.home #home { display: block; }
 .home-in { max-width: 900px; margin: 0 auto; text-align: center; }
 .home-in h1 { margin: 8vh 0 6px; font-size: 26px; }
@@ -155,7 +155,7 @@ body.first #settings, body.first .x { display: none; }
 
 /* fine del volume */
 #endCard { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center;
-  background: rgba(0,0,0,.72); touch-action: auto; }
+  background: rgba(0,0,0,.72); touch-action: pan-x pan-y; }
 .end-in { background: var(--bar); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px;
   width: min(340px, 90vw); text-align: center; }
 .end-in p { margin: 0 0 10px; }
@@ -191,7 +191,7 @@ body.ui-large .th img { height: 112px; }
 #warm { position: absolute; inset: 0; z-index: 4; pointer-events: none; background: #ff8a2a; mix-blend-mode: multiply; opacity: 0; }
 body.home #warm { display: none; }
 #filterPop { position: absolute; top: 8px; right: 8px; z-index: 7; width: min(340px, calc(100vw - 16px));
-  background: var(--bar); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; touch-action: auto;
+  background: var(--bar); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; touch-action: pan-x pan-y;
   box-shadow: 0 8px 24px rgba(0,0,0,.4); }
 .frow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .frow label { flex: 0 0 96px; } .frow label small { display: block; color: var(--mut); font-size: 11px; }
@@ -612,3 +612,9 @@ body.theme-light .ph .zone, body.theme-light .ph.bars .tb { background: rgba(0,0
 body.theme-light .ph .arr { color: #111; } body.theme-light .ph .pn { border-color: #111; }
 body.theme-light .ph em, body.theme-light .ph.lib i { background: #111; }
 @media (prefers-reduced-motion: reduce) { .g-art * { animation: none !important; } .ph .zone, .ph.bars .tb, .ph .pn { opacity: .8; } }
+
+/* ---------- niente zoom del browser fuori dal lettore (v11) ----------
+   Pinch e doppio tocco non ingrandiscono la libreria, i menu e le finestre; nel lettore lo zoom è quello dell'app. */
+html, body, dialog, #guide, #addMenu, #imp, #toast { touch-action: pan-x pan-y; }
+/* iPhone/iPad: un campo con testo sotto i 16px fa ingrandire la pagina quando lo tocchi */
+@supports (-webkit-touch-callout: none) { input, select, textarea, #libSearch, #libSort { font-size: 16px; } }
