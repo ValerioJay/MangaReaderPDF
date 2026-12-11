@@ -100,13 +100,17 @@ async function storeInLibrary(id, file, onlyAdd) {
 // copertina per i file aggiunti senza aprirli
 let libQ = Promise.resolve();
 function libThumb(id, file) { libQ = libQ.then(() => makeLibThumb(id, file)); }
+let libRenderT = 0;
+function renderLibrarySoon() { clearTimeout(libRenderT); libRenderT = setTimeout(() => { if (!S.src) renderLibrary(); }, 400); }
 async function makeLibThumb(id, file) {
   try {
+    if (!file) file = await Library.file(id);
+    if (!file) return;
     const src = await Sources.open(file);
     const cv = await src.canvas(0, 360);
     await Library.patch(id, { thumb: cv.toDataURL('image/jpeg', 0.8), pages: src.n });
     cv.width = cv.height = 0; src.destroy();
-    if (!S.src) renderLibrary();
+    renderLibrarySoon();
   } catch (e) { console.warn(e); }
 }
 async function afterOpen(id, gen) {
@@ -531,6 +535,16 @@ stage.addEventListener('pointermove', e => {
     const px = (g.m0.x - o.x - g.x0) / g.s0, py = (g.m0.y - o.y - g.y0) / g.s0;
     Z.s = s; Z.x = m.x - o.x - px * s; Z.y = m.y - o.y - py * s;
     clampZoom(); applyZoom();
+  } else if (g.type === 'one' && Z.s <= 1 && !PM.on && !S.anim && !g.multi) {
+    // trascinare la pagina verso il basso la chiude (torna alla libreria)
+    const dx = e.clientX - g.sx, dy = e.clientY - g.sy;
+    if (!g.pull && dy > 14 && dy > Math.abs(dx) * 1.3) g.pull = true;
+    if (g.pull) {
+      const d = Math.max(0, dy);
+      book.style.translate = `0 ${d * 0.55}px`;
+      book.style.opacity = String(1 - Math.min(0.45, d / 700));
+      document.body.classList.toggle('pull-ok', d > PULL);
+    }
   } else if (g.type === 'one' && Z.s > 1) {
     Z.x = g.x0 + e.clientX - g.sx; Z.y = g.y0 + e.clientY - g.sy;
     if (!PM.on) clampZoom();
@@ -543,6 +557,14 @@ function tapAction(x) {
   else if (rel < 1 / 3) goSide('left');
   else if (rel > 2 / 3) goSide('right');
   else toggleBars();
+}
+const PULL = 120;   // di quanto va trascinata in basso per chiudere
+function pullReset() {
+  document.body.classList.remove('pull-ok');
+  if (!book.style.translate && !book.style.opacity) return;
+  book.classList.add('pull-back');
+  book.style.translate = ''; book.style.opacity = '';
+  setTimeout(() => book.classList.remove('pull-back'), 260);
 }
 function pointerEnd(e) {
   if (!pts.has(e.pointerId)) return;
@@ -557,6 +579,15 @@ function pointerEnd(e) {
   }
   if (pts.size > 0) return;
   const done = g; g = null;
+  if (done.pull) {
+    const dy = e.clientY - done.sy;
+    if (e.type !== 'pointercancel' && dy > PULL) {
+      book.classList.add('pull-away'); book.style.translate = '0 40vh'; book.style.opacity = '0';
+      document.body.classList.remove('pull-ok');
+      setTimeout(() => { closeBook(); book.classList.remove('pull-away'); book.style.translate = ''; book.style.opacity = ''; }, 180);
+    } else pullReset();
+    return;
+  }
   if (done.multi || e.type === 'pointercancel') return;
   const dx = e.clientX - done.sx, dy = e.clientY - done.sy;
   const quick = performance.now() - done.t0 < 350;
@@ -598,8 +629,14 @@ new ResizeObserver(() => {
 }).observe(stage);
 
 document.addEventListener('keydown', e => {
-  if (e.ctrlKey || e.metaKey || e.altKey || $('dlg').open || $('bmDlg').open) return;
-  if (e.target.matches && e.target.matches('textarea, input[type=text]')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || $('dlg').open || $('bmDlg').open || $('optDlg').open) return;
+  if (!$('guide').hidden) {
+    if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') $('gNext').click();
+    else if (e.key === 'ArrowLeft' && gI > 0) { gI--; guideShow(); }
+    else if (e.key === 'Escape') closeGuide();
+    e.preventDefault(); return;
+  }
+  if (e.target.matches && e.target.matches('textarea, input[type=text], input[type=search]')) return;
   if (e.target.matches && e.target.matches('input[type=range]') && /^Arrow/.test(e.key)) e.target.blur();
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (k === 'o') $('file').click();
@@ -659,6 +696,7 @@ async function closeBook() {
   if (S.src) S.src.destroy();
   S.src = null; S.gen++; clearCache(); hideEnd(); closeThumbs(); clearThumbs();
   base.replaceChildren(); fx.replaceChildren(); resetZoom();
+  book.style.translate = ''; book.style.opacity = ''; document.body.classList.remove('pull-ok');
   document.body.classList.add('home'); document.body.classList.remove('immersive');
   $('title').textContent = ''; document.title = 'Lettore Manga';
   updateWake();
@@ -669,6 +707,9 @@ async function closeBook() {
 // Le cartelle sono record {id:'folder|…', folder:true, name, order:[id…]}; un volume dentro ha it.folder = id.
 // I volumi fuori dalle cartelle si raggruppano da soli per serie (dal nome del file).
 let libView = null;          // null = libreria; {type:'series', key} o {type:'folder', id}
+let libQuery = '';           // ricerca per titolo
+let libSort = localStorage.getItem('mr.sort') || 'recent';   // recent | added | name
+const norm = t => (t || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[_.\-]+/g, ' ');
 let libCache = [];
 
 const isFolder = it => !!it.folder && it.folder === true;
@@ -825,7 +866,10 @@ async function renderLibrary() {
   if (view && view.type === 'folder' && !folders.some(f => f.id === view.id)) view = libView = null;
   const groups = Series.group(loose);
   if (view && view.type === 'series' && !groups.some(g => g.key === view.key && g.items.length > 1)) view = libView = null;
-  continueCard(all);
+  const q = norm(libQuery).trim();
+  const searching = !!q && !view;
+  $('libTools').hidden = !!view || !all.some(it => !isFolder(it));
+  continueCard(searching ? [] : all);
   const vols = all.filter(it => !isFolder(it)), reading = vols.filter(it => { const q = progressOf(it); return q.started && !q.done; }).length;
   $('libCount').textContent = !vols.length ? 'La tua libreria di manga'
     : `${vols.length} ${vols.length === 1 ? 'volume' : 'volumi'}` + (reading ? ` · ${reading} in lettura` : '');
@@ -835,7 +879,8 @@ async function renderLibrary() {
   $('libBack').hidden = !view;
   $('folderBar').hidden = !(view && view.type === 'folder');
   $('btnNewFolder').hidden = !!view || !all.some(it => !isFolder(it));
-  $('libHint').hidden = !!view || loose.length < 2;
+  $('libHint').hidden = !!view || loose.length < 2 || searching;
+  if (searching) $('btnNewFolder').hidden = true;
   document.body.classList.toggle('in-folder', !!(view && view.type === 'folder'));
   if (view && view.type === 'folder') {
     const f = folders.find(x => x.id === view.id), items = folderItems(f, all);
@@ -849,21 +894,56 @@ async function renderLibrary() {
     const g = groups.find(x => x.key === view.key);
     $('libName').textContent = g.series;
     grid.replaceChildren(...g.items.map(it => bookCard(it, shortName(it))));
+  } else if (searching) {
+    // risultati: tutti i volumi che corrispondono, anche quelli dentro cartelle e serie
+    const words = q.split(/\s+/);
+    const hits = vols.filter(it => {
+      const f = it.folder && it.folder !== true ? folders.find(x => x.id === it.folder) : null;
+      const hay = norm(it.name + ' ' + (f ? f.name : ''));
+      return words.every(w => hay.includes(w));
+    });
+    const hitFolders = folders.filter(f => words.every(w => norm(f.name).includes(w)));
+    $('libName').textContent = hits.length || hitFolders.length ? `Risultati (${hits.length + hitFolders.length})` : 'Nessun risultato';
+    const rows = [
+      ...hitFolders.map(f => sortRow(groupCard('folder', f.name, folderItems(f, all), () => { libQuery = ''; $('libSearch').value = ''; libView = { type: 'folder', id: f.id }; renderLibrary(); $('home').scrollTop = 0; }, { id: f.id }), f.name, f.opened, f.added)),
+      ...hits.map(it => sortRow(bookCard(it), stripExt(it.name), it.opened, it.added)),
+    ];
+    grid.replaceChildren(...sortRows(rows));
+    if (!rows.length) { const e = el('p', 'mut small empty'); e.textContent = `Nessun manga contiene «${libQuery.trim()}».`; grid.append(e); }
   } else {
     $('libName').textContent = 'I tuoi manga';
-    const cards = [
-      ...folders.sort((a, b) => (b.opened || b.added || 0) - (a.opened || a.added || 0)).map(f => {
+    const rows = [
+      ...folders.map(f => {
         const items = folderItems(f, all);
-        return groupCard('folder', f.name, items, () => { libView = { type: 'folder', id: f.id }; renderLibrary(); $('home').scrollTop = 0; }, { id: f.id });
+        return sortRow(groupCard('folder', f.name, items, () => { libView = { type: 'folder', id: f.id }; renderLibrary(); $('home').scrollTop = 0; }, { id: f.id }),
+          f.name, Math.max(f.opened || 0, ...items.map(x => x.opened || 0)), Math.max(f.added || 0, ...items.map(x => x.added || 0)));
       }),
       ...groups.map(g => g.items.length > 1
-        ? groupCard('series', g.series, g.items, () => { libView = { type: 'series', key: g.key }; renderLibrary(); $('home').scrollTop = 0; }, { key: g.key })
-        : bookCard(g.items[0])),
+        ? sortRow(groupCard('series', g.series, g.items, () => { libView = { type: 'series', key: g.key }; renderLibrary(); $('home').scrollTop = 0; }, { key: g.key }),
+            g.series, g.opened, Math.max(...g.items.map(x => x.added || 0)))
+        : sortRow(bookCard(g.items[0]), stripExt(g.items[0].name), g.items[0].opened, g.items[0].added)),
     ];
-    grid.replaceChildren(...cards);
+    grid.replaceChildren(...sortRows(rows));
   }
 }
 $('libBack').onclick = () => { libView = null; renderLibrary(); };
+function sortRow(card, name, opened, added) { return { card, name, opened: opened || 0, added: added || 0 }; }
+function sortRows(rows) {
+  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  const f = libSort === 'name' ? byName
+    : libSort === 'added' ? (a, b) => b.added - a.added || byName(a, b)
+    : (a, b) => b.opened - a.opened || b.added - a.added || byName(a, b);
+  return rows.sort(f).map(r => r.card);
+}
+let searchT = 0;
+$('libSearch').addEventListener('input', () => {
+  libQuery = $('libSearch').value; $('libSearchX').hidden = !libQuery;
+  clearTimeout(searchT); searchT = setTimeout(renderLibrary, 120);
+});
+$('libSearch').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = ''; e.target.dispatchEvent(new Event('input')); } });
+$('libSearchX').onclick = () => { $('libSearch').value = ''; $('libSearch').dispatchEvent(new Event('input')); $('libSearch').focus(); };
+$('libSort').value = libSort;
+$('libSort').onchange = () => { libSort = $('libSort').value; localStorage.setItem('mr.sort', libSort); renderLibrary(); };
 
 // ---------- cartelle ----------
 async function newFolder(name, ids) {
@@ -921,7 +1001,7 @@ function dropTargetAt(x, y) {
 }
 function clearDropMarks() { document.querySelectorAll('.drop-in, .drop-before').forEach(x => x.classList.remove('drop-in', 'drop-before')); }
 function startDrag(card, x, y) {
-  drag.on = true; drag.card = card;
+  drag.on = true; drag.card = card; drag.sx = x; drag.sy = y; drag.moved = false; drag.target = null;
   const r = card.getBoundingClientRect();
   drag.dx = x - r.left; drag.dy = y - r.top;
   const g = card.cloneNode(true); g.classList.add('ghost');
@@ -932,6 +1012,7 @@ function startDrag(card, x, y) {
   if (navigator.vibrate) navigator.vibrate(12);
 }
 function moveDrag(x, y) {
+  if (!drag.moved && Math.hypot(x - drag.sx, y - drag.sy) > 12) drag.moved = true;
   const g = drag.ghost;
   g.style.left = (x - drag.dx) + 'px'; g.style.top = (y - drag.dy) + 'px';
   clearDropMarks();
@@ -954,11 +1035,13 @@ async function endDrag(cancel) {
   clearDropMarks();
   document.body.classList.remove('dragging-card');
   drag.justDropped = true; setTimeout(() => { drag.justDropped = false; }, 350);
-  if (cancel || !target) {
+  const menu = !cancel && !drag.moved && drag.touch;   // tenuto premuto senza spostarlo: opzioni
+  if (cancel || !target || menu) {
     // torna al suo posto
     const r = card.getBoundingClientRect();
     ghost.animate([{ left: ghost.style.left, top: ghost.style.top }, { left: r.left + 'px', top: r.top + 'px' }], { duration: 180, easing: 'ease-out' })
       .finished.then(() => { ghost.remove(); card.classList.remove('lifted'); });
+    if (menu) openOptions(card);
     return;
   }
   ghost.animate([{ transform: 'scale(1.06)', opacity: 1 }, { transform: 'scale(.4)', opacity: 0 }], { duration: 200, easing: 'ease-in', fill: 'forwards' })
@@ -1005,7 +1088,13 @@ async function endDrag(cancel) {
     if (card.dataset.kind === 'folder' && !libView) { /* le cartelle non si trascinano */ }
     pend = { card, x: e.clientX, y: e.clientY, id: e.pointerId, touch: e.pointerType !== 'mouse' };
     if (pend.touch) pend.timer = setTimeout(() => {
-      if (!pend || card.dataset.kind === 'folder') return;
+      if (!pend) return;
+      if (card.dataset.kind === 'folder') {       // le cartelle non si trascinano: subito le opzioni
+        pend = null; drag.justDropped = true; setTimeout(() => { drag.justDropped = false; }, 450);
+        if (navigator.vibrate) navigator.vibrate(12);
+        openOptions(card); return;
+      }
+      drag.touch = true;
       startDrag(card, pend.x, pend.y);
     }, 380);
   });
@@ -1014,7 +1103,7 @@ async function endDrag(cancel) {
     if (!pend || e.pointerId !== pend.id) return;
     const d = Math.hypot(e.clientX - pend.x, e.clientY - pend.y);
     if (pend.touch) { if (d > 10) { clearTimeout(pend.timer); pend = null; } return; }   // il dito scorre la pagina
-    if (d > 8 && pend.card.dataset.kind !== 'folder') { startDrag(pend.card, pend.x, pend.y); moveDrag(e.clientX, e.clientY); }
+    if (d > 8 && pend.card.dataset.kind !== 'folder') { drag.touch = false; startDrag(pend.card, pend.x, pend.y); moveDrag(e.clientX, e.clientY); }
   });
   const up = e => {
     if (pend) { clearTimeout(pend.timer); pend = null; }
@@ -1024,7 +1113,11 @@ async function endDrag(cancel) {
   grid.addEventListener('pointercancel', up);
   // mentre trascini col dito la pagina non deve scorrere (iPhone)
   document.addEventListener('touchmove', e => { if (drag.on) e.preventDefault(); }, { passive: false });
-  grid.addEventListener('contextmenu', e => { if (e.target.closest('.book-card')) e.preventDefault(); });
+  grid.addEventListener('contextmenu', e => {
+    const card = e.target.closest('.book-card'); if (!card) return;
+    e.preventDefault();
+    if (e.pointerType !== 'touch' && !drag.on && !drag.justDropped) openOptions(card);   // clic destro col mouse
+  });
 })();
 
 // ---------- fine del volume: propone il successivo della stessa serie ----------
@@ -1153,7 +1246,7 @@ function applyOpts() {
 function setHint() {
   $('hint').innerHTML = $('hint2').innerHTML = S.opt.tap === 'halves'
     ? 'Trascina qui un PDF, CBZ o CBR. Sfoglia con un clic sulle metà della pagina, le frecce ← → o la rotellina. Doppio clic per lo zoom, ▣ Vignette (o V) per leggere una vignetta alla volta.'
-    : 'Tocca i lati della pagina o fai swipe per sfogliare, il centro per mostrare le barre. Doppio tocco o due dita per lo zoom, ▣ Vignette per leggere una vignetta alla volta.';
+    : 'Tocca i lati della pagina o fai swipe per sfogliare, il centro per mostrare le barre. Doppio tocco o due dita per lo zoom, ▣ Vignette per leggere una vignetta alla volta. Trascina la pagina in basso per tornare alla libreria; tieni premuta una copertina per le opzioni.';
 }
 
 function fillDialog() {
@@ -1197,26 +1290,119 @@ document.querySelectorAll('#settings [data-k]').forEach(inp => inp.addEventListe
 $('btnReset').onclick = () => { cfg.over[curDevice()] = {}; saveCfg(); applyOpts(); };
 $('dlg').addEventListener('close', () => {
   if (!cfg.device) setDevice(SUGGESTED);   // chiusa senza scegliere: uso quello consigliato
+  const wasFirst = document.body.classList.contains('first');
   document.body.classList.remove('first');
+  if (wasFirst && !localStorage.getItem(GUIDE_KEY)) setTimeout(() => openGuide(), 250);
 });
 
 // ---------- pulsanti ----------
-$('btnOpen').onclick = $('btnAdd').onclick = () => $('file').click();
+$('btnOpen').onclick = () => $('file').click();
 // intestazione della libreria: la linea sotto compare quando scorri
 $('home').addEventListener('scroll', () => $('homeHead').classList.toggle('scrolled', $('home').scrollTop > 4), { passive: true });
-$('file').onchange = e => { openMany([...e.target.files]); e.target.value = ''; };
+$('file').onchange = $('fileZip').onchange = e => { openMany([...e.target.files]); e.target.value = ''; };
+$('fileDir').onchange = e => {
+  const fs = [...e.target.files]; e.target.value = '';
+  const books = fs.filter(f => Sources.isBookName(f.name) && !/(^|\/)(__MACOSX|\.)/.test(f.webkitRelativePath || f.name));
+  if (!books.length) { toast(fs.length ? 'In questa cartella non trovo manga (PDF, CBZ, CBR, CB7)' : 'Cartella vuota'); return; }
+  openMany(books, true);
+};
 
-// più file insieme (es. tutti i volumi di una serie): li metto in libreria e apro il primo
-async function openMany(files) {
+// un file: lo apro. Più file, una cartella o uno ZIP pieno di manga: li importo tutti nella libreria.
+async function openMany(files, bulk) {
   files = files.filter(Boolean);
   if (!files.length) return;
-  files.sort((a, b) => Series.cmp(a, b));
-  if (files.length > 1 && S.opt.keep) {
-    for (const f of files.slice(1)) await storeInLibrary(Library.idOf(f), f, true);
-    toast(`${files.length} file aggiunti alla libreria`);
+  const items = [];
+  for (const f of files) {
+    if (/\.zip$/i.test(f.name)) {
+      let list = null;
+      try { list = await Sources.zipBooks(f); } catch (e) { toast(`«${f.name}»: ${e.message}`); continue; }
+      if (list) { items.push(...list); bulk = true; continue; }
+    }
+    items.push({ name: f.name, size: f.size, file: async () => f });
   }
-  await openFile(files[0]);
+  if (!items.length) return;
+  if (items.length === 1 && !bulk) { await openFile(await items[0].file()); return; }
+  await importBooks(items);
 }
+
+// ---------- importazione in massa (cartella, ZIP, tanti file) ----------
+// Un file alla volta: lo leggo, lo salvo in IndexedDB e lo lascio andare, così anche 230 PDF o uno ZIP
+// da 1 GB non riempiono la memoria del telefono. Le copertine si fanno dopo, leggendo dalla libreria.
+const IMP = { on: false, stop: false };
+const fmtMB = b => b >= 1e9 ? (b / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB';
+async function importBooks(items) {
+  if (IMP.on) { toast('Sto già importando: aspetta che finisca'); return; }
+  items = items.filter(it => Sources.isBookName(it.name)).sort((a, b) => Series.cmp(a, b));
+  let have = new Set();
+  try { have = new Set((await Library.list()).map(x => x.id)); } catch {}
+  const todo = items.filter(it => !have.has(`${it.name}|${it.size}`));
+  const dup = items.length - todo.length;
+  if (!todo.length) { toast(dup ? 'Sono già tutti nella libreria' : 'Non ho trovato manga da importare'); return; }
+  const total = todo.reduce((n, it) => n + (it.size || 0), 0);
+  if (navigator.storage) {
+    try { await navigator.storage.persist(); } catch {}
+    try {
+      const est = await navigator.storage.estimate();
+      if (est.quota && est.quota - est.usage < total * 1.05 &&
+          !confirm(`Questi ${todo.length} manga occupano ${fmtMB(total)}, ma il browser ha solo ${fmtMB(est.quota - est.usage)} liberi. Provo lo stesso? Mi fermo quando lo spazio finisce.`)) return;
+    } catch {}
+  }
+  IMP.on = true; IMP.stop = false;
+  let wl = null;
+  try { if (navigator.wakeLock) wl = await navigator.wakeLock.request('screen'); } catch {}
+  const box = $('imp'); box.hidden = false; box.classList.remove('done');
+  $('impStop').hidden = false;
+  let ok = 0, bad = 0, done = 0, why = '', bytes = 0;
+  const t0 = Date.now();
+  for (const it of todo) {
+    if (IMP.stop) break;
+    $('impT').textContent = `Importo ${done + 1} di ${todo.length}`;
+    $('impName').textContent = stripExt(it.name) + (total > 2e8 && bytes ? ` · ${fmtMB(bytes)} di ${fmtMB(total)}` : '');
+    $('impBar').style.width = (100 * (total ? bytes / total : done / todo.length)).toFixed(1) + '%';
+    try {
+      const f = await it.file();
+      const id = Library.idOf(f);
+      await Library.put({ id, name: f.name, size: f.size, blob: f, added: t0 + done, opened: 0, pages: 0, thumb: null });
+      libThumb(id);
+      ok++;
+    } catch (e) {
+      console.warn(e); bad++;
+      if (e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message || ''))) { why = 'spazio finito'; break; }
+    }
+    done++; bytes += it.size || 0;
+    if (done % 8 === 0) renderLibrarySoon();
+  }
+  try { if (wl) wl.release(); } catch {}
+  IMP.on = false;
+  $('impBar').style.width = '100%';
+  $('impStop').hidden = true;
+  box.classList.add('done');
+  $('impT').textContent = ok ? `${ok} ${ok === 1 ? 'manga aggiunto' : 'manga aggiunti'}` : 'Nessun manga aggiunto';
+  $('impName').textContent = [
+    dup && `${dup} già presenti`, bad && `${bad} non riusciti${why ? ' (' + why + ')' : ''}`,
+    IMP.stop && `fermato: ne mancano ${todo.length - done}`, ok && 'le copertine arrivano tra poco',
+  ].filter(Boolean).join(' · ');
+  setTimeout(() => { if (!IMP.on) box.hidden = true; }, 6000);
+  libView = null; libQuery = ''; $('libSearch').value = '';
+  if (S.src) toast($('impT').textContent + ': li trovi nella libreria'); else renderLibrary();
+}
+$('impStop').onclick = () => { IMP.stop = true; $('impT').textContent = 'Mi fermo dopo questo file…'; };
+
+// menu «Aggiungi»: file, cartella, ZIP
+const canDir = 'webkitdirectory' in document.createElement('input');
+document.querySelectorAll('.add-dir').forEach(b => b.hidden = !canDir);
+function addMenu(open) {
+  const m = $('addMenu');
+  m.hidden = open === undefined ? !m.hidden : !open;
+  $('btnAdd').setAttribute('aria-expanded', String(!m.hidden));
+}
+$('btnAdd').onclick = e => { e.stopPropagation(); addMenu(); };
+document.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => {
+  addMenu(false);
+  $({ file: 'file', dir: 'fileDir', zip: 'fileZip' }[b.dataset.add]).click();
+}));
+document.addEventListener('pointerdown', e => { if (!$('addMenu').hidden && !e.target.closest('#addMenu, #btnAdd')) addMenu(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('addMenu').hidden) addMenu(false); });
 
 // file condivisi da un'altra app (es. Telegram → Condividi → Manga), passati dal service worker
 async function takeShared() {
@@ -1276,6 +1462,167 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     .then(r => { r.update().catch(() => {}); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); }); })
     .catch(e => console.warn(e)));
 }
+
+// ---------- opzioni di un manga, di una serie o di una cartella (pressione lunga / clic destro) ----------
+const ico = n => `<svg class="ic"><use href="#i-${n}"/></svg>`;
+function optItem(icon, label, fn, cls) {
+  const b = el('button', 'opt' + (cls ? ' ' + cls : '')); b.type = 'button';
+  b.innerHTML = ico(icon) + '<span></span>'; b.lastChild.textContent = label;
+  b.onclick = async () => { const keep = await fn(); if (keep !== true) { $('optDlg').close(); renderLibrary(); } };
+  return b;
+}
+function optHead(title, sub, thumb, mosaicItems) {
+  $('optName').textContent = title; $('optSub').textContent = sub;
+  const c = $('optCov'); c.replaceChildren(); c.style.backgroundImage = '';
+  if (mosaicItems) c.append(mosaic(mosaicItems)); else if (thumb) c.style.backgroundImage = `url("${thumb}")`;
+}
+const seriesIds = key => libCache.filter(it => !isFolder(it) && !it.folder && Series.parse(it.name).key === key).sort(Series.cmp);
+async function setRead(items, done) {
+  for (const it of items) {
+    await Library.patch(it.id, { done });
+    if (!done) localStorage.removeItem('mr.pos.' + it.id);
+  }
+}
+async function removeBooks(items) {
+  for (const it of items) { await Library.remove(it.id); localStorage.removeItem('mr.pos.' + it.id); localStorage.removeItem('mr.bm.' + it.id); }
+}
+// elenco delle cartelle dove spostare uno o più volumi
+function optMoveList(ids, curFolder) {
+  const list = $('optList'), folders = libCache.filter(isFolder).sort((a, b) => a.name.localeCompare(b.name));
+  const back = optItem('back', 'Indietro', () => { openOptions(optLast); return true; }, 'sub');
+  const rows = folders.filter(f => f.id !== curFolder).map(f => optItem('folder', f.name, async () => {
+    for (const id of ids) await moveTo(id, f.id);
+    toast(`Spostato in «${f.name}»`);
+  }));
+  const nf = optItem('folder-plus', 'Nuova cartella…', async () => {
+    const first = libCache.find(x => x.id === ids[0]);
+    const name = prompt('Nome della nuova cartella:', first ? Series.parse(first.name).series : 'Nuova cartella');
+    if (name === null) return true;
+    const fid = await newFolder(name.trim() || 'Nuova cartella');
+    for (const id of ids) await moveTo(id, fid);
+    toast(`Cartella «${name.trim() || 'Nuova cartella'}» creata`);
+  });
+  list.replaceChildren(back, ...rows, nf);
+  if (curFolder) list.append(optItem('undo', 'Togli dalla cartella', async () => { for (const id of ids) await moveTo(id, null); toast('Tolto dalla cartella'); }));
+}
+let optLast = null;
+function openOptions(card) {
+  optLast = card;
+  const kind = card.dataset.kind, list = $('optList'), rows = [];
+  if (kind === 'book') {
+    const it = libCache.find(x => x.id === card.dataset.id); if (!it) return;
+    const pg = progressOf(it), inFolder = it.folder && it.folder !== true ? it.folder : null;
+    optHead(stripExt(it.name), [pg.text, it.size ? fmtMB(it.size) : '', it.pages ? it.pages + ' pagine' : ''].filter(Boolean).join(' · '), it.thumb);
+    rows.push(optItem('book', pg.started && !pg.done ? `Continua (pag. ${pg.pos + 1})` : 'Leggi', () => { $('optDlg').close(); openFromLibrary(it.id); return true; }));
+    rows.push(pg.done ? optItem('undo', 'Segna come da leggere', () => setRead([it], false))
+                      : optItem('check', 'Segna come letto', () => setRead([it], true)));
+    rows.push(optItem('edit', 'Rinomina', async () => {
+      const ext = (it.name.match(/\.[^.]+$/) || [''])[0];
+      const name = prompt('Nuovo nome:', stripExt(it.name));
+      if (name === null || !name.trim()) return true;
+      await Library.patch(it.id, { name: name.trim() + ext });
+    }));
+    rows.push(optItem('folder', inFolder ? 'Sposta in un\'altra cartella' : 'Metti in una cartella', () => { optMoveList([it.id], inFolder); return true; }));
+    rows.push(optItem('trash', 'Togli dalla libreria', async () => {
+      if (!confirm(`Togliere «${stripExt(it.name)}» dalla libreria?`)) return true;
+      await removeBooks([it]); toast('Tolto dalla libreria');
+    }, 'danger'));
+  } else if (kind === 'series') {
+    const items = seriesIds(card.dataset.key); if (!items.length) return;
+    const allDone = items.every(x => progressOf(x).done), title = card.title;
+    optHead(title, `${items.length} volumi · ${items.filter(x => progressOf(x).done).length} letti`, null, items);
+    rows.push(optItem('book', 'Apri la serie', () => { $('optDlg').close(); libView = { type: 'series', key: card.dataset.key }; renderLibrary(); $('home').scrollTop = 0; return true; }));
+    rows.push(allDone ? optItem('undo', 'Segna tutti come da leggere', () => setRead(items, false))
+                      : optItem('check', 'Segna tutti come letti', () => setRead(items, true)));
+    rows.push(optItem('folder', 'Metti in una cartella', () => { optMoveList(items.map(x => x.id), null); return true; }));
+    rows.push(optItem('trash', 'Togli tutta la serie', async () => {
+      if (!confirm(`Togliere tutti i ${items.length} volumi di «${title}» dalla libreria?`)) return true;
+      await removeBooks(items); toast('Serie tolta dalla libreria');
+    }, 'danger'));
+  } else if (kind === 'folder') {
+    const f = libCache.find(x => x.id === card.dataset.id); if (!f) return;
+    const items = folderItems(f, libCache);
+    optHead(f.name, `Cartella · ${items.length} ${items.length === 1 ? 'capitolo' : 'capitoli'}`, null, items);
+    rows.push(optItem('folder', 'Apri la cartella', () => { $('optDlg').close(); libView = { type: 'folder', id: f.id }; renderLibrary(); $('home').scrollTop = 0; return true; }));
+    if (items.length) rows.push(optItem('play', 'Leggi tutto di fila', () => { $('optDlg').close(); openFolderAll(f); return true; }));
+    if (items.length) rows.push(items.every(x => progressOf(x).done) ? optItem('undo', 'Segna tutti come da leggere', () => setRead(items, false))
+                                                                      : optItem('check', 'Segna tutti come letti', () => setRead(items, true)));
+    rows.push(optItem('edit', 'Rinomina', async () => {
+      const name = prompt('Nuovo nome della cartella:', f.name);
+      if (name === null || !name.trim()) return true;
+      await Library.patch(f.id, { name: name.trim() });
+    }));
+    rows.push(optItem('trash', 'Elimina la cartella', async () => {
+      if (!confirm(`Eliminare la cartella «${f.name}»? I capitoli restano nella libreria.`)) return true;
+      for (const it of items) await Library.patch(it.id, { folder: null });
+      await Library.remove(f.id); localStorage.removeItem('mr.pos.' + f.id); localStorage.removeItem('mr.bm.' + f.id);
+    }, 'danger'));
+  }
+  list.replaceChildren(...rows);
+  if (!$('optDlg').open) $('optDlg').showModal();
+}
+$('optDlg').addEventListener('click', e => { if (e.target === $('optDlg')) $('optDlg').close(); });   // tocco fuori chiude
+
+// ---------- mini guida ai gesti: al primo avvio, poi da Impostazioni → Guida ai gesti ----------
+const GUIDE_KEY = 'mr.guide';
+const touchy = () => matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+function guideSlides() {
+  const t = touchy(), rtl = S.opt.rtl !== false;
+  const fwd = rtl ? 'sinistro' : 'destro', back = rtl ? 'destro' : 'sinistro';
+  return [
+    { art: 'flip', h: rtl ? 'Si legge da destra a sinistra' : 'Si sfoglia come un libro',
+      p: t ? `Tocca il lato ${fwd} della pagina per andare avanti e il ${back} per tornare indietro, oppure fai swipe.`
+           : `Clicca sul lato ${fwd} per andare avanti e sul ${back} per tornare indietro. Vanno bene anche le frecce ← → e la rotellina.` },
+    { art: 'bars', h: 'Le barre quando servono',
+      p: t ? 'Tocca il centro della pagina per mostrare o nascondere le barre: lì ci sono miniature, segnalibri, luminosità e impostazioni.'
+           : 'Clicca al centro della pagina (o premi H) per mostrare o nascondere le barre con miniature, segnalibri e impostazioni.' },
+    { art: 'zoom', h: 'Zoom',
+      p: t ? 'Doppio tocco per ingrandire, due dita per regolare, un dito per spostarti. Un altro doppio tocco torna alla pagina intera.'
+           : 'Doppio clic per ingrandire, Ctrl + rotellina per regolare, trascina per spostarti.' },
+    { art: 'panels', h: '▣ Una vignetta alla volta',
+      p: 'Il pulsante Vignette ingrandisce le vignette una per una, nell\'ordine giusto. Tocca i lati o fai swipe per passare alla prossima.' },
+    { art: 'close', h: 'Chiudi con uno swipe',
+      p: t ? 'Trascina la pagina verso il basso per tornare alla libreria.' : 'Torna alla libreria con il pulsante ‹ Libreria o il tasto L.' },
+    { art: 'lib', h: 'La tua libreria',
+      p: t ? 'Tieni premuta una copertina per le opzioni: segna come letto, rinomina, sposta. Tienila premuta e trascinala su un\'altra per fare una cartella.'
+           : 'Clic destro su una copertina per le opzioni; trascinala su un\'altra per fare una cartella. Con ＋ Aggiungi importi anche una cartella intera o uno ZIP.' },
+  ];
+}
+const GUIDE_ART = {
+  flip: '<div class="ph"><i class="zone l"></i><i class="zone r"></i><b class="arr l">‹</b><b class="arr r">›</b><i class="gp"></i></div>',
+  bars: '<div class="ph bars"><i class="tb"></i><i class="gp"></i><i class="zone c"></i><i class="tb b"></i><span class="dot tap"></span></div>',
+  zoom: '<div class="ph"><i class="gp big"></i><span class="dot p1"></span><span class="dot p2"></span></div>',
+  panels: '<div class="ph"><i class="gp"><u class="pn a"></u><u class="pn b"></u><u class="pn c"></u></i><em>▣</em></div>',
+  close: '<div class="ph"><i class="gp down"></i><span class="dot drag"></span><b class="arr d">↓</b></div>',
+  lib: '<div class="ph lib"><i></i><i class="hold"></i><i></i><i></i><i></i><i></i><span class="dot hold"></span></div>',
+};
+let gI = 0, gList = [];
+function guideShow() {
+  const sl = gList[gI];
+  $('gArt').className = 'g-art a-' + sl.art; $('gArt').innerHTML = GUIDE_ART[sl.art];
+  $('gT').textContent = sl.h; $('gP').textContent = sl.p;
+  $('gDots').replaceChildren(...gList.map((_, k) => { const d = el('i'); d.classList.toggle('on', k === gI); d.onclick = () => { gI = k; guideShow(); }; return d; }));
+  $('gNext').textContent = gI === gList.length - 1 ? 'Inizia a leggere' : 'Avanti';
+  $('gSkip').style.visibility = gI === gList.length - 1 ? 'hidden' : '';
+}
+function openGuide() {
+  if ($('dlg').open) return;
+  gList = guideSlides(); gI = 0; guideShow(); $('guide').hidden = false;
+}
+function closeGuide() { $('guide').hidden = true; localStorage.setItem(GUIDE_KEY, '1'); }
+$('gNext').onclick = () => { if (gI < gList.length - 1) { gI++; guideShow(); } else closeGuide(); };
+$('gSkip').onclick = closeGuide;
+$('guide').addEventListener('keydown', e => { if (e.key === 'Escape') closeGuide(); });
+(() => {   // swipe tra le schede della guida
+  let x0 = null;
+  $('guide').addEventListener('pointerdown', e => { x0 = e.clientX; });
+  $('guide').addEventListener('pointerup', e => {
+    if (x0 === null) return; const dx = e.clientX - x0; x0 = null;
+    if (Math.abs(dx) < 50) return;
+    gI = Math.max(0, Math.min(gList.length - 1, gI + (dx < 0 ? 1 : -1))); guideShow();
+  });
+})();
+$('btnGuide').onclick = () => { $('dlg').close(); setTimeout(openGuide, 50); };
 
 // ---------- invito a installare l'app sulla schermata Home ----------
 // Su iPhone/iPad non esiste un pulsante "installa": spiego Condividi → Aggiungi alla schermata Home.
@@ -1337,6 +1684,7 @@ $('btnInstHow').onclick = async () => {
 
 // ---------- avvio ----------
 showInstall();
+if (cfg.device && !localStorage.getItem(GUIDE_KEY)) setTimeout(() => openGuide(), 400);   // anche a chi usava già l'app
 document.body.classList.add('home');
 applyOpts();
 renderLibrary();

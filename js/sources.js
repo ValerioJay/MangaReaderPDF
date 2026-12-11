@@ -133,6 +133,28 @@ const Sources = (() => {
     return imageSource('zip', ents.length, getBlob, getHead);
   }
 
+  // ZIP che contiene altri manga (PDF, CBZ…) invece delle pagine: per importarli tutti insieme.
+  // Restituisce null se è un normale CBZ (immagini). I dati di ogni file si leggono uno alla volta.
+  async function zipBooks(file) {
+    let all;
+    try { all = await zipEntries(file); } catch { return null; }
+    const books = all.filter(e => EXT.test(e.name) && !e.name.endsWith('/') && !/(^|\/)(__MACOSX|\.)/.test(e.name));
+    const imgs = all.filter(e => usable(e.name)).length;
+    if (!books.length || imgs > books.length * 3) return null;
+    if (books.some(e => e.flags & 1)) throw new Error('archivio protetto da password');
+    if (books.some(e => e.method !== 0 && e.method !== 8) || (books.some(e => e.method === 8) && !('DecompressionStream' in window)))
+      throw new Error('questo ZIP usa una compressione che non so leggere');
+    return books.sort((a, b) => naturalCmp(a.name, b.name)).map(en => ({
+      name: en.name.split('/').pop(), path: en.name, size: en.size,
+      async file() {
+        const raw = await zipData(file, en), name = en.name.split('/').pop();
+        const type = /\.pdf$/i.test(name) ? 'application/pdf' : '';
+        const b = en.method === 0 ? raw : await new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+        return new File([b], name, { type });
+      },
+    }));
+  }
+
   // ---------- RAR / 7z (e ZIP particolari) con libarchive.js in WebAssembly, caricato solo quando serve ----------
   let laMod = null;
   async function openLibarchive(file, kind) {
@@ -239,7 +261,7 @@ const Sources = (() => {
     };
   }
 
-  return { open, openMerged, kindOf, isBookName, imageSize };
+  return { open, openMerged, kindOf, isBookName, imageSize, zipBooks };
 })();
 
 // ---------- analisi dell'immagine: margini bianchi e vignette ----------
