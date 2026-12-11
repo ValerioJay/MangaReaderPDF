@@ -38,6 +38,22 @@
     <symbol id="i-skip-r" viewBox="0 0 24 24"><path d="M18 5v14M6 6l8 6-8 6z"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
     <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5h5"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3.5v11M8 7.5l4-4 4 4"/><path d="M8.5 10.5H7a1.5 1.5 0 0 0-1.5 1.5v7A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5h-1.5"/></symbol>
+    <symbol id="i-plus-sq" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor"/></symbol>
+    <symbol id="i-dots-v" viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="18.5" r="1.3" fill="currentColor"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-zip" viewBox="0 0 24 24"><path d="M6.5 3.5h8l4 4v12a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z"/><path d="M11 3.5v2h2v2h-2v2h2v2h-2v2.5h2V16h-2"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6.5 3.5h8l4 4v12a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z"/><path d="M14 3.5v4h4.5"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4.5 19.5l1-4L15.5 5.5l3 3-10 10z"/><path d="M13.5 7.5l3 3"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.5c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5v13"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5L4 9l4 4"/><path d="M4 9h10a5.5 5.5 0 0 1 0 11H9"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4M12 16.8v.2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
   </defs>
 </svg>
@@ -93,16 +109,48 @@
         </div>
         <button id="btnHomeFull" class="icon" title="Schermo intero (F)" aria-label="Schermo intero"><svg class="ic"><use href="#i-expand"/></svg></button>
         <button id="btnHomeSettings" class="icon" title="Impostazioni (S)" aria-label="Impostazioni"><svg class="ic"><use href="#i-sliders"/></svg></button>
-        <button id="btnAdd" class="primary add" title="Aggiungi un manga" aria-label="Aggiungi un manga"><svg class="ic"><use href="#i-plus"/></svg><span class="txt">Aggiungi</span></button>
+        <button id="btnAdd" class="primary add" title="Aggiungi manga" aria-label="Aggiungi manga" aria-haspopup="menu"><svg class="ic"><use href="#i-plus"/></svg><span class="txt">Aggiungi</span></button>
+      </div>
+      <div id="addMenu" role="menu" hidden>
+        <button role="menuitem" data-add="file"><i><svg class="ic"><use href="#i-file"/></svg></i><span><b>Scegli i file</b><small>Uno o più manga: PDF, CBZ, CBR, CB7</small></span></button>
+        <button role="menuitem" data-add="dir" class="add-dir"><i><svg class="ic"><use href="#i-folder"/></svg></i><span><b>Importa una cartella</b><small>Tutti i manga dentro, anche nelle sottocartelle</small></span></button>
+        <button role="menuitem" data-add="zip"><i><svg class="ic"><use href="#i-zip"/></svg></i><span><b>Importa uno ZIP</b><small>Un archivio pieno di PDF o CBZ</small></span></button>
       </div>
     </header>
     <div class="home-in">
+      <section id="install" hidden aria-labelledby="instT">
+        <button id="instX" class="icon" aria-label="Non mostrare più"><svg class="ic"><use href="#i-x"/></svg></button>
+        <div class="inst-top">
+          <img class="inst-logo" src="icons/icon.svg" alt="" width="52" height="52">
+          <div class="inst-t">
+            <b id="instT">Mettilo nella schermata Home</b>
+            <span class="mut small" id="instSub">Si apre come un'app: a tutto schermo, senza le barre del browser, e funziona anche offline.</span>
+          </div>
+        </div>
+        <ol class="inst-steps" id="instIOS" hidden>
+          <li><i><svg class="ic"><use href="#i-share"/></svg></i><span>Tocca <b>Condividi</b> nella barra di Safari<small>Se non lo vedi, tocca prima <svg class="ic in"><use href="#i-dots"/></svg> e poi Condividi</small></span></li>
+          <li><i><svg class="ic"><use href="#i-plus-sq"/></svg></i><span>Scorri e scegli <b>Aggiungi alla schermata Home</b></span></li>
+          <li><i><svg class="ic"><use href="#i-check"/></svg></i><span>Tocca <b>Aggiungi</b> in alto a destra: l'icona «Manga» comparirà sulla Home</span></li>
+        </ol>
+        <p class="mut small inst-note" id="instNote" hidden>L'hai aperto dentro Telegram o un'altra app? Aprilo prima in Safari: solo da lì si può aggiungere.</p>
+        <ol class="inst-steps" id="instMenu" hidden>
+          <li><i><svg class="ic"><use href="#i-dots-v"/></svg></i><span>Apri il menu <b>⋮</b> del browser</span></li>
+          <li><i><svg class="ic"><use href="#i-download"/></svg></i><span>Scegli <b>Installa app</b> o <b>Aggiungi a schermata Home</b></span></li>
+        </ol>
+        <div class="inst-act">
+          <button id="instGo" class="primary" hidden><svg class="ic"><use href="#i-download"/></svg>Installa</button>
+          <button id="instLater" class="chip">Più tardi</button>
+        </div>
+      </section>
       <section id="welcome" hidden>
         <div class="art" aria-hidden="true"><i></i><i></i><i></i></div>
         <h2>Inizia la tua libreria</h2>
         <p class="mut">Apri un manga dal telefono o dal computer: le pagine si leggono da destra a sinistra, con l'effetto sfoglia. Funziona anche offline.</p>
         <button id="btnOpen" class="primary big"><svg class="ic"><use href="#i-plus"/></svg>Apri un manga</button>
         <div class="formats"><span>PDF</span><span>CBZ</span><span>CBR</span><span>CB7</span></div>
+        <div class="bulk"><span class="mut small">Ne hai tanti?</span>
+          <button class="chip add-dir" data-add="dir"><svg class="ic"><use href="#i-folder"/></svg>Importa una cartella</button>
+          <button class="chip" data-add="zip"><svg class="ic"><use href="#i-zip"/></svg>Importa uno ZIP</button></div>
         <p class="mut small hint" id="hint"></p>
       </section>
       <div id="cont" hidden>
@@ -119,6 +167,16 @@
       </div>
       <h2 id="libTitle" hidden><button id="libBack" class="icon" hidden aria-label="Tutti i manga"><svg class="ic"><use href="#i-back"/></svg></button><span id="libName">I tuoi manga</span>
         <button id="btnNewFolder" class="chip" hidden><svg class="ic"><use href="#i-folder-plus"/></svg>Cartella</button></h2>
+      <div id="libTools" hidden>
+        <label class="search"><svg class="ic"><use href="#i-search"/></svg>
+          <input id="libSearch" type="search" placeholder="Cerca nella libreria" autocomplete="off" enterkeyhint="search" aria-label="Cerca nella libreria">
+          <button id="libSearchX" type="button" class="icon" hidden aria-label="Cancella la ricerca"><svg class="ic"><use href="#i-x"/></svg></button></label>
+        <select id="libSort" aria-label="Ordina">
+          <option value="recent">Ultimi letti</option>
+          <option value="added">Aggiunti di recente</option>
+          <option value="name">Nome (A–Z)</option>
+        </select>
+      </div>
       <p id="libHint" class="mut small" hidden>Tieni premuto un manga e trascinalo su un altro per creare una cartella, o dentro una cartella per spostarlo.</p>
       <div id="folderBar" hidden>
         <button id="btnReadAll" class="primary">▶ Leggi tutto di fila</button>
@@ -144,8 +202,35 @@
   <div id="label">—</div>
 </div>
 
+<input id="fileDir" type="file" webkitdirectory multiple hidden>
+<input id="fileZip" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden>
 <input id="file" type="file" accept="application/pdf,.pdf,.cbz,.cbr,.cb7,.zip,.rar,.7z,application/zip,application/x-cbz,application/x-cbr,application/vnd.comicbook+zip,application/vnd.comicbook-rar,application/x-rar-compressed,application/vnd.rar" multiple hidden>
 <div id="loading">Carico…</div>
+<div id="imp" hidden role="status">
+  <div class="imp-top"><b id="impT">Importo…</b><button id="impStop" class="chip" type="button">Ferma</button></div>
+  <div class="imp-bar"><i id="impBar"></i></div>
+  <span id="impName" class="mut small"></span>
+</div>
+
+<!-- opzioni di un manga (pressione lunga sulla copertina, o clic destro) -->
+<dialog id="optDlg">
+  <form method="dialog">
+    <div class="opt-head"><div id="optCov"></div><div class="opt-t"><b id="optName"></b><span id="optSub" class="mut small"></span></div>
+      <button value="close" class="ghost x" aria-label="Chiudi">✕</button></div>
+    <div id="optList"></div>
+  </form>
+</dialog>
+
+<!-- mini guida ai gesti -->
+<div id="guide" hidden role="dialog" aria-modal="true" aria-labelledby="gT">
+  <div class="g-card">
+    <div class="g-art" id="gArt"></div>
+    <h2 id="gT"></h2>
+    <p id="gP" class="mut"></p>
+    <div class="g-dots" id="gDots"></div>
+    <div class="g-act"><button id="gSkip" class="ghost" type="button">Salta</button><button id="gNext" class="primary" type="button">Avanti</button></div>
+  </div>
+</div>
 <div id="toast" role="status"></div>
 
 <!-- Segnalibri e note -->
@@ -247,6 +332,10 @@
       <h3>Libreria</h3>
       <div class="row"><label for="s-keep">Ricorda i PDF aperti<small>Li salva in questo browser per riaprirli senza cercarli</small></label>
         <input type="checkbox" id="s-keep" data-k="keep"></div>
+      <div class="row"><label>Guida ai gesti<small>Come si sfoglia, lo zoom, le vignette e le scorciatoie</small></label>
+        <button type="button" id="btnGuide">Rivedi</button></div>
+      <div class="row" id="instRow" hidden><label>Installa l'app<small>Aggiungila alla schermata Home per aprirla come un'app, anche offline</small></label>
+        <button type="button" id="btnInstHow">Come si fa</button></div>
       <p class="mut small">I volumi della stessa serie (es. «Naruto Vol. 1», «Naruto Vol. 2») si raggruppano da soli; a fine volume ti propongo il successivo.</p>
 
       <div class="foot">
