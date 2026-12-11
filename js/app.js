@@ -1261,7 +1261,7 @@ if ('launchQueue' in window) {
   });
 }
 // versione dell'app (la stessa di sw.js): si vede in fondo alla home e nelle impostazioni
-const APP_VERSION = 'v9';
+const APP_VERSION = 'v10';
 document.querySelectorAll('.appver').forEach(x => x.textContent = 'Versione ' + APP_VERSION);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   // quando arriva una versione nuova: se non stai leggendo ricarico subito, se no te lo dico
@@ -1277,7 +1277,66 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     .catch(e => console.warn(e)));
 }
 
+// ---------- invito a installare l'app sulla schermata Home ----------
+// Su iPhone/iPad non esiste un pulsante "installa": spiego Condividi → Aggiungi alla schermata Home.
+// Su Android (e Chrome/Edge su computer) uso beforeinstallprompt per installare con un tocco;
+// se il browser non lo offre spiego il menu ⋮. Non compare se l'app è già aperta dalla Home.
+const INST = 'mr.inst';   // 'never' = non mostrare più, numero = nascosto fino a quella data
+const UA = navigator.userAgent;
+const isIOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+const isAndroid = /Android/.test(UA);
+const isStandalone = () => navigator.standalone === true ||
+  matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches;
+let instEvt = null;
+function instMode() {
+  if (isStandalone()) return null;
+  if (instEvt) return 'prompt';
+  if (isIOS) return 'ios';
+  if (isAndroid) return 'menu';
+  return null;   // computer senza installazione con un clic: niente invito
+}
+function showInstall(force) {
+  const m = instMode(), v = localStorage.getItem(INST);
+  $('instRow').hidden = !m;
+  const hide = !m || (!force && (v === 'never' || v === 'installed' || (v && Date.now() < +v)));
+  $('install').hidden = hide;
+  if (hide) return;
+  $('instIOS').hidden = $('instNote').hidden = m !== 'ios'; $('instMenu').hidden = m !== 'menu'; $('instGo').hidden = m !== 'prompt';
+  if (m === 'ios' && /CriOS|FxiOS|EdgiOS/.test(UA)) {   // Chrome/Firefox/Edge su iPhone: Condividi è vicino all'indirizzo
+    $('instIOS').querySelector('li span').innerHTML = 'Tocca <b>Condividi</b> accanto alla barra degli indirizzi<small>Se non lo vedi, cercalo nel menu del browser</small>';
+    $('instNote').hidden = true;
+  }
+  $('instSub').textContent = m === 'prompt'
+    ? "Si apre come un'app: a tutto schermo, senza le barre del browser, e funziona anche offline."
+    : "Così si apre come un'app: a tutto schermo, senza le barre del browser, e funziona anche offline.";
+}
+function snoozeInstall(v) { localStorage.setItem(INST, String(v)); $('install').hidden = true; }
+async function promptInstall() {
+  const e = instEvt; if (!e) return;
+  instEvt = null;
+  e.prompt();
+  const r = await e.userChoice.catch(() => ({}));
+  if (r.outcome === 'accepted') snoozeInstall('installed');
+  else snoozeInstall(Date.now() + 7 * 864e5);
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEvt = e; showInstall(); });
+window.addEventListener('appinstalled', () => {
+  instEvt = null; snoozeInstall('installed'); $('instRow').hidden = true;
+  toast("App installata: la trovi nella schermata Home");
+});
+matchMedia('(display-mode: standalone)').addEventListener?.('change', () => showInstall());
+$('instGo').onclick = promptInstall;
+$('instX').onclick = () => { snoozeInstall('never'); toast("Va bene. Se cambi idea: Impostazioni → Installa l'app"); };
+$('instLater').onclick = () => snoozeInstall(Date.now() + 7 * 864e5);
+$('btnInstHow').onclick = async () => {
+  if (instEvt) return promptInstall();
+  $('dlg').close();
+  if (S.src) await closeBook();
+  showInstall(true); $('home').scrollTop = 0;
+};
+
 // ---------- avvio ----------
+showInstall();
 document.body.classList.add('home');
 applyOpts();
 renderLibrary();

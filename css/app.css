@@ -432,3 +432,37 @@ dialog .x { width: 36px; height: 36px; min-height: 0; padding: 0; border-radius:
 #dropOut { top: calc(env(safe-area-inset-top) + 80px); }
 @media (min-width: 900px) { .cont-t .pr { max-width: 520px; } }
 @media (max-width: 480px) { #btnDevice { display: none; } #bar { gap: 2px; } #bar button { padding: 0 7px; } }
+
+/* ---------- invito a installare l'app (v10) ---------- */
+#install { position: relative; max-width: 560px; margin: 14px auto 0; text-align: left; padding: 16px 16px 14px; border-radius: 22px;
+  background: radial-gradient(120% 90% at 0% 0%, var(--glow), transparent 60%), var(--card);
+  border: 1px solid var(--line); box-shadow: var(--shadow); animation: instIn .35s ease-out; }
+@keyframes instIn { from { transform: translateY(-8px); opacity: 0; } }
+#instX { position: absolute; top: 10px; right: 10px; width: 32px; height: 32px; background: transparent; border-color: transparent; color: var(--mut); }
+#instX .ic { width: 18px; height: 18px; }
+.inst-top { display: flex; gap: 14px; align-items: center; padding-right: 30px; }
+.inst-logo { width: 52px; height: 52px; border-radius: 13px; flex: none; box-shadow: var(--shadow-s), 0 0 0 1px var(--line); }
+.inst-t { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.inst-t b { font-size: 16.5px; letter-spacing: -.01em; }
+.inst-t .small { line-height: 1.4; }
+.inst-steps { list-style: none; margin: 14px 0 0; padding: 4px 12px; border-radius: 16px; background: color-mix(in srgb, var(--fg) 5%, transparent);
+  counter-reset: st; }
+.inst-steps li { display: flex; align-items: center; gap: 12px; padding: 9px 0; counter-increment: st; line-height: 1.35; font-size: 14px; }
+.inst-steps li + li { border-top: 1px solid var(--line); }
+.inst-steps li > i { flex: none; width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; font-style: normal;
+  background: var(--btn); border: 1px solid var(--btn-b); color: #0a84ff; position: relative; }
+.inst-steps li > i::before { content: counter(st); position: absolute; top: -6px; left: -6px; width: 17px; height: 17px; border-radius: 50%;
+  background: var(--grad); color: #fff; font: 700 10.5px/17px system-ui, sans-serif; text-align: center; }
+.inst-steps li small { display: block; color: var(--mut); font-size: 12.5px; margin-top: 2px; }
+.inst-steps .ic.in { width: 15px; height: 15px; vertical-align: -3px; }
+.inst-note { margin: 10px 4px 0; line-height: 1.4; }
+#instMenu li > i { color: var(--fg); }
+.inst-act { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+#instGo { min-height: 40px; border-radius: 999px; padding: 0 20px 0 16px; }
+#instGo .ic { stroke-width: 2.3; }
+#instLater { min-height: 40px; }
+body.theme-light #install { background: #fff; border: 2px solid #111; }
+body.theme-light .inst-steps { background: #fff; border: 1px solid #111; }
+body.theme-light .inst-steps li > i { color: #111; border-color: #111; }
+body.theme-light .inst-steps li > i::before { background: #111; }
+body.theme-light .inst-logo { box-shadow: 0 0 0 1px #111; }
