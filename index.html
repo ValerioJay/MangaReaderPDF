@@ -23,15 +23,34 @@
 </head>
 <body>
 
+<!-- icone (linee, colore = testo) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-4-6 4V4.5a1 1 0 0 1 1-1z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+    <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
+    <symbol id="i-skip-l" viewBox="0 0 24 24"><path d="M6 5v14M18 6l-8 6 8 6z"/></symbol>
+    <symbol id="i-skip-r" viewBox="0 0 24 24"><path d="M18 5v14M6 6l8 6-8 6z"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5h5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
 <div id="bar">
-  <button id="btnLib" title="Libreria (L)" aria-label="Libreria">☰ <span class="txt">Libreria</span></button>
+  <button id="btnLib" title="Libreria (L)" aria-label="Libreria"><svg class="ic"><use href="#i-back"/></svg><span class="txt">Libreria</span></button>
   <div id="title"></div>
   <button id="btnDevice" class="ghost" title="Dispositivo e impostazioni (S)"></button>
-  <button id="btnMark" title="Segnalibri e note (B)" aria-label="Segnalibri e note">🔖</button>
-  <button id="btnFilter" title="Luminosità e filtri (N)" aria-label="Luminosità e filtri">☀</button>
-  <button id="btnSettings" title="Impostazioni (S)" aria-label="Impostazioni">⚙</button>
-  <button id="btnFull" title="Schermo intero (F)" aria-label="Schermo intero">⛶</button>
-  <button id="btnHide" title="Nascondi le barre (H)" aria-label="Nascondi le barre">▭</button>
+  <button id="btnMark" title="Segnalibri e note (B)" aria-label="Segnalibri e note"><svg class="ic"><use href="#i-bookmark"/></svg></button>
+  <button id="btnFilter" title="Luminosità e filtri (N)" aria-label="Luminosità e filtri"><svg class="ic"><use href="#i-sun"/></svg></button>
+  <button id="btnSettings" title="Impostazioni (S)" aria-label="Impostazioni"><svg class="ic"><use href="#i-sliders"/></svg></button>
+  <button id="btnFull" title="Schermo intero (F)" aria-label="Schermo intero"><svg class="ic"><use href="#i-expand"/></svg></button>
+  <button id="btnHide" title="Nascondi le barre (H)" aria-label="Nascondi le barre"><svg class="ic"><use href="#i-collapse"/></svg></button>
 </div>
 
 <div id="stage">
@@ -55,44 +74,61 @@
       </div>
       <p id="endNone" class="mut small">Il prossimo volume di questa serie non è nella libreria.</p>
       <div class="end-act">
-        <button id="btnEndLib">☰ Libreria</button>
+        <button id="btnEndLib">Libreria</button>
         <button id="btnEndClose">Resta qui</button>
       </div>
     </div>
   </div>
-  <button id="btnShow" title="Mostra le barre (H)" aria-label="Mostra le barre">☰</button>
+  <button id="btnShow" title="Mostra le barre (H)" aria-label="Mostra le barre"><svg class="ic"><use href="#i-menu"/></svg></button>
 
   <div id="home">
-    <div class="home-in">
-      <h1>Lettore Manga</h1>
-      <p class="mut">Apri un PDF, CBZ o CBR: le pagine si leggono da destra a sinistra, con l'effetto sfoglia.</p>
-      <div class="home-actions">
-        <button id="btnOpen" class="primary">Apri un manga</button>
-        <button id="btnHomeSettings">⚙ Impostazioni</button>
+    <header id="homeHead">
+      <div class="hh-in">
+        <div class="brand">
+          <img class="logo" src="icons/icon.svg" alt="" width="42" height="42">
+          <div class="brand-t">
+            <h1>Lettore <span>Manga</span></h1>
+            <span id="libCount">La tua libreria di manga</span>
+          </div>
+        </div>
+        <button id="btnHomeFull" class="icon" title="Schermo intero (F)" aria-label="Schermo intero"><svg class="ic"><use href="#i-expand"/></svg></button>
+        <button id="btnHomeSettings" class="icon" title="Impostazioni (S)" aria-label="Impostazioni"><svg class="ic"><use href="#i-sliders"/></svg></button>
+        <button id="btnAdd" class="primary add" title="Aggiungi un manga" aria-label="Aggiungi un manga"><svg class="ic"><use href="#i-plus"/></svg><span class="txt">Aggiungi</span></button>
       </div>
-      <p class="mut small" id="hint"></p>
+    </header>
+    <div class="home-in">
+      <section id="welcome" hidden>
+        <div class="art" aria-hidden="true"><i></i><i></i><i></i></div>
+        <h2>Inizia la tua libreria</h2>
+        <p class="mut">Apri un manga dal telefono o dal computer: le pagine si leggono da destra a sinistra, con l'effetto sfoglia. Funziona anche offline.</p>
+        <button id="btnOpen" class="primary big"><svg class="ic"><use href="#i-plus"/></svg>Apri un manga</button>
+        <div class="formats"><span>PDF</span><span>CBZ</span><span>CBR</span><span>CB7</span></div>
+        <p class="mut small hint" id="hint"></p>
+      </section>
       <div id="cont" hidden>
+        <div id="contBg" aria-hidden="true"></div>
         <div id="contCov"></div>
         <div class="cont-t">
-          <span id="contLbl" class="mut small"></span>
+          <span id="contLbl"></span>
           <b id="contName"></b>
           <span id="contWhere" class="mut small"></span>
           <div class="pr"><i id="contBar"></i></div>
           <span id="contPos" class="mut small"></span>
         </div>
-        <button id="contGo" class="primary" aria-label="Continua">▶</button>
+        <button id="contGo" class="primary" aria-label="Continua"><svg class="ic"><use href="#i-play"/></svg></button>
       </div>
-      <h2 id="libTitle" hidden><button id="libBack" class="ghost" hidden aria-label="Tutti i manga">←</button><span id="libName">I tuoi manga</span>
-        <button id="btnNewFolder" class="ghost small" hidden>＋ Cartella</button></h2>
+      <h2 id="libTitle" hidden><button id="libBack" class="icon" hidden aria-label="Tutti i manga"><svg class="ic"><use href="#i-back"/></svg></button><span id="libName">I tuoi manga</span>
+        <button id="btnNewFolder" class="chip" hidden><svg class="ic"><use href="#i-folder-plus"/></svg>Cartella</button></h2>
       <p id="libHint" class="mut small" hidden>Tieni premuto un manga e trascinalo su un altro per creare una cartella, o dentro una cartella per spostarlo.</p>
       <div id="folderBar" hidden>
         <button id="btnReadAll" class="primary">▶ Leggi tutto di fila</button>
-        <button id="btnRenFolder">✎ Rinomina</button>
-        <button id="btnDelFolder">🗑 Elimina cartella</button>
+        <button id="btnRenFolder" class="chip">✎ Rinomina</button>
+        <button id="btnDelFolder" class="chip">Elimina cartella</button>
         <p class="mut small">Tieni premuto un capitolo per riordinarlo, o trascinalo in alto per toglierlo dalla cartella.</p>
       </div>
       <div id="dropOut">⇧ Rilascia qui per toglierlo dalla cartella</div>
       <div id="libGrid"></div>
+      <details id="tips" hidden><summary>Come si sfoglia</summary><p class="mut small" id="hint2"></p></details>
       <p class="mut small appver" id="homeVer"></p>
     </div>
   </div>
@@ -101,10 +137,10 @@
 <div id="thumbs" hidden><div id="thumbsIn"></div></div>
 
 <div id="bottom">
-  <button id="btnThumbs" title="Miniature delle pagine (T)" aria-label="Miniature delle pagine">▦</button>
-  <button id="btnFirst" title="Inizio">⏮</button>
+  <button id="btnThumbs" title="Miniature delle pagine (T)" aria-label="Miniature delle pagine"><svg class="ic"><use href="#i-grid"/></svg></button>
+  <button id="btnFirst" title="Inizio" aria-label="Inizio"></button>
   <input id="slider" type="range" min="0" max="0" value="0" aria-label="Pagina">
-  <button id="btnLast" title="Fine">⏭</button>
+  <button id="btnLast" title="Fine" aria-label="Fine"></button>
   <div id="label">—</div>
 </div>
 
@@ -193,9 +229,11 @@
       <h3>Schermo</h3>
       <div class="row"><label for="s-theme">Sfondo</label>
         <select id="s-theme" data-k="theme">
+          <option value="auto">Automatico (come il sistema)</option>
           <option value="dark">Scuro</option>
           <option value="black">Nero (OLED)</option>
-          <option value="light">Chiaro (e-ink)</option>
+          <option value="day">Chiaro</option>
+          <option value="light">Bianco e nero (e-ink)</option>
         </select></div>
       <div class="row"><label for="s-quality">Qualità immagine<small>Più alta = più nitida ma usa più memoria</small></label>
         <select id="s-quality" data-k="quality">

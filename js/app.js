@@ -284,8 +284,8 @@ function updateUI() {
   $('btnDevice').innerHTML = `${P.icon} <span class="txt">${P.label}</span>`;
   const sl = $('slider');
   sl.dir = S.opt.rtl ? 'rtl' : 'ltr';
-  $('btnFirst').textContent = S.opt.rtl ? '⏭' : '⏮';
-  $('btnLast').textContent = S.opt.rtl ? '⏮' : '⏭';
+  $('btnFirst').innerHTML = `<svg class="ic"><use href="#i-skip-${S.opt.rtl ? 'r' : 'l'}"/></svg>`;
+  $('btnLast').innerHTML = `<svg class="ic"><use href="#i-skip-${S.opt.rtl ? 'l' : 'r'}"/></svg>`;
   $('bottom').style.flexDirection = S.opt.rtl ? 'row-reverse' : 'row';
   if (!S.src) return;
   sl.max = S.spreads.length - 1; sl.value = S.cur;
@@ -747,7 +747,8 @@ function bookCard(it, label) {
     await Library.remove(it.id); localStorage.removeItem('mr.pos.' + it.id); localStorage.removeItem('mr.bm.' + it.id); renderLibrary();
   };
   c.onclick = () => { if (!drag.justDropped) openFromLibrary(it.id); };
-  c.append(cov, nm, pr, st, del);
+  if (pg.started && !pg.done) cov.append(pr);
+  c.append(cov, nm, st, del);
   return c;
 }
 // copertina a mosaico (fino a 4 copertine) per cartelle e serie
@@ -768,7 +769,8 @@ function groupCard(kind, title, items, onOpen, extra) {
   const read = items.filter(it => progressOf(it).done).length;
   const pr = el('div', 'pr'), bar = el('i'); bar.style.width = items.length ? Math.round(100 * read / items.length) + '%' : '0'; pr.append(bar);
   const sub = el('div', 'sub mut'); sub.textContent = items.length ? `${read} di ${items.length} letti` : 'Vuota: trascina qui i capitoli';
-  c.append(cov, nm, pr, sub);
+  if (read) cov.append(pr);
+  c.append(cov, nm, sub);
   const last = items.filter(x => x.opened).sort((a, b) => b.opened - a.opened)[0];
   if (last) {
     const lp = progressOf(last), s2 = el('div', 'sub at');
@@ -806,7 +808,7 @@ function continueCard(all) {
   $('contWhere').textContent = where ? '📁 ' + where : '';
   $('contPos').textContent = pg.text;
   $('contBar').style.width = pg.pct + '%';
-  $('contCov').style.backgroundImage = it.thumb ? `url("${it.thumb}")` : '';
+  $('contCov').style.backgroundImage = $('contBg').style.backgroundImage = it.thumb ? `url("${it.thumb}")` : '';
   $('contGo').onclick = () => openFromLibrary(it.id);
   box.onclick = e => { if (!e.target.closest('button')) openFromLibrary(it.id); };
   box.hidden = false;
@@ -824,6 +826,11 @@ async function renderLibrary() {
   const groups = Series.group(loose);
   if (view && view.type === 'series' && !groups.some(g => g.key === view.key && g.items.length > 1)) view = libView = null;
   continueCard(all);
+  const vols = all.filter(it => !isFolder(it)), reading = vols.filter(it => { const q = progressOf(it); return q.started && !q.done; }).length;
+  $('libCount').textContent = !vols.length ? 'La tua libreria di manga'
+    : `${vols.length} ${vols.length === 1 ? 'volume' : 'volumi'}` + (reading ? ` · ${reading} in lettura` : '');
+  $('welcome').hidden = !!all.length;
+  $('tips').hidden = !all.length;
   $('libTitle').hidden = !all.length;
   $('libBack').hidden = !view;
   $('folderBar').hidden = !(view && view.type === 'folder');
@@ -1120,10 +1127,14 @@ function setDevice(dev) {
   cfg.device = dev; saveCfg(); applyOpts();
   toast(`Impostazioni per ${PRESETS[dev].label} applicate`);
 }
+// tema «Automatico»: segue il chiaro/scuro del sistema
+const darkMQ = matchMedia('(prefers-color-scheme: dark)');
+darkMQ.addEventListener && darkMQ.addEventListener('change', () => { if (S.opt.theme === 'auto') applyOpts(); });
 function applyOpts() {
   S.opt = effective();
   const b = document.body.classList;
-  ['dark', 'black', 'light'].forEach(t => b.toggle('theme-' + t, S.opt.theme === t));
+  const th = S.opt.theme === 'auto' ? (darkMQ.matches ? 'dark' : 'day') : S.opt.theme;
+  ['dark', 'black', 'light', 'day'].forEach(t => b.toggle('theme-' + t, th === t));
   b.toggle('ui-large', S.opt.ui === 'large');
   b.toggle('tap-halves', S.opt.tap === 'halves');
   b.toggle('no-panels', !S.opt.panels);
@@ -1140,7 +1151,7 @@ function applyOpts() {
   if ($('dlg').open) fillDialog();
 }
 function setHint() {
-  $('hint').innerHTML = S.opt.tap === 'halves'
+  $('hint').innerHTML = $('hint2').innerHTML = S.opt.tap === 'halves'
     ? 'Trascina qui un PDF, CBZ o CBR. Sfoglia con un clic sulle metà della pagina, le frecce ← → o la rotellina. Doppio clic per lo zoom, ▣ Vignette (o V) per leggere una vignetta alla volta.'
     : 'Tocca i lati della pagina o fai swipe per sfogliare, il centro per mostrare le barre. Doppio tocco o due dita per lo zoom, ▣ Vignette per leggere una vignetta alla volta.';
 }
@@ -1190,7 +1201,9 @@ $('dlg').addEventListener('close', () => {
 });
 
 // ---------- pulsanti ----------
-$('btnOpen').onclick = () => $('file').click();
+$('btnOpen').onclick = $('btnAdd').onclick = () => $('file').click();
+// intestazione della libreria: la linea sotto compare quando scorri
+$('home').addEventListener('scroll', () => $('homeHead').classList.toggle('scrolled', $('home').scrollTop > 4), { passive: true });
 $('file').onchange = e => { openMany([...e.target.files]); e.target.value = ''; };
 
 // più file insieme (es. tutti i volumi di una serie): li metto in libreria e apro il primo
@@ -1222,8 +1235,8 @@ async function takeShared() {
 }
 $('btnLib').onclick = closeBook;
 $('btnSettings').onclick = $('btnDevice').onclick = $('btnHomeSettings').onclick = () => openSettings(false);
-$('btnFull').onclick = toggleFull;
-if (!document.fullscreenEnabled) $('btnFull').classList.add('nofs');
+$('btnFull').onclick = $('btnHomeFull').onclick = toggleFull;
+if (!document.fullscreenEnabled) { $('btnFull').classList.add('nofs'); $('btnHomeFull').classList.add('nofs'); }
 $('btnHide').onclick = $('btnShow').onclick = toggleBars;
 $('btnZoom').onclick = () => { smoothZoom(); resetZoom(); };
 $('btnPanels').onclick = togglePanels;
@@ -1248,7 +1261,7 @@ if ('launchQueue' in window) {
   });
 }
 // versione dell'app (la stessa di sw.js): si vede in fondo alla home e nelle impostazioni
-const APP_VERSION = 'v8';
+const APP_VERSION = 'v9';
 document.querySelectorAll('.appver').forEach(x => x.textContent = 'Versione ' + APP_VERSION);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   // quando arriva una versione nuova: se non stai leggendo ricarico subito, se no te lo dico
